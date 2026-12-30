@@ -1,0 +1,77 @@
+@* Renders the DialogService stack (message / confirm / input prompts). The topmost request renders last. *@
+@foreach (var request in DialogService.Instance.Requests)
+{
+    <Dialog @key="request" Open="true" OpenChanged="open => OnOpenChanged(request, open)">
+        <DialogContent ShowCloseButton="false" Class="max-w-[520px]">
+            <DialogHeader>
+                <DialogTitle>@request.Title</DialogTitle>
+                @if (!string.IsNullOrEmpty(request.Message))
+                {
+                    <DialogDescription Class="whitespace-pre-wrap break-words">@request.Message</DialogDescription>
+                }
+            </DialogHeader>
+            @if (request.Kind == DialogKind.Input)
+            {
+                <div class="dialog-input" @ref="InputRef(request)" @onkeydown="e => OnInputKeyDown(request, e)">
+                    @if (request.IsPassword)
+                    {
+                        <PasswordField Value="@request.Input.Value"
+                                       ValueChanged="v => request.Input.Value = v" />
+                    }
+                    else
+                    {
+                        <Input Value="@request.Input.Value"
+                               ValueChanged="v => request.Input.Value = v" />
+                    }
+                </div>
+            }
+            <DialogFooter>
+                @if (request.Kind != DialogKind.Message)
+                {
+                    <Button Variant="ButtonVariant.Secondary" @onclick="() => request.Dismiss()">@L["Cancel"]</Button>
+                }
+                <Button Variant="@(request.Danger ? ButtonVariant.Danger : ButtonVariant.Primary)"
+                        @onclick="() => request.Accept()">@(request.ConfirmText ?? L["Confirm"])</Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+}
+
+@code {
+    static LocalizationService L => LocalizationService.Instance;
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<DialogRequest, Ref<Element>> _inputRefs = new();
+
+    Ref<Element> InputRef(DialogRequest request)
+    {
+        if (_inputRefs.TryGetValue(request, out var existing)) return existing;
+        var created = new Ref<Element>();
+        _inputRefs.Add(request, created);
+        // Focus the prompt once it is on screen so the user can type immediately.
+        UiThread.Post(() => UiThread.Post(() => ElementFocus.FocusTextInput(created.Current)));
+        return created;
+    }
+
+    static void OnOpenChanged(DialogRequest request, bool open)
+    {
+        if (!open) request.Dismiss();
+    }
+
+    static void OnInputKeyDown(DialogRequest request, KeyEvent e)
+    {
+        if (e.Key == "Enter" && !e.IsComposing)
+        {
+            e.PreventDefault();
+            request.Accept();
+        }
+    }
+}
+
+<style>
+    .dialog-input {
+        display: flex;
+        flex-direction: column;
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
+</style>

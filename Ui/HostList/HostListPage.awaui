@@ -1,0 +1,154 @@
+@* Saved connections: group rail, toolbar (search, protocol filter, import / export) and host cards. *@
+@{
+    var hosts = Store.Hosts;
+    var focusRequest = hosts.SearchFocusRequest;
+    UseEffect(() =>
+    {
+        if (hosts.TryConsumeSearchFocus(focusRequest))
+            UiThread.Post(() => ElementFocus.FocusTextInput(_searchBox.Current));
+        return null;
+    }, focusRequest);
+}
+<div class="flex h-full min-h-0 w-full flex-row">
+    <div class="flex w-[220px] shrink-0 flex-col border-r border-border bg-surface">
+        <div class="flex items-center justify-between px-4 pb-2 pt-4">
+            <text class="text-xs font-semibold text-muted">@L["Group"]</text>
+            <Tooltip Content="@L["AddGroup"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => _ = hosts.AddGroupAsync()">
+                    <Icon Document="@ArcIcons.Plus" Size="16px" />
+                </Button>
+            </Tooltip>
+        </div>
+        <div class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
+            <div class="@GroupClass(hosts.SelectedGroupId == null)" @onclick="() => hosts.SelectedGroupId = null">
+                <Icon Document="@ArcIcons.LayoutGrid" Size="16px" />
+                <text class="min-w-0 flex-1 truncate text-sm">@L["AllHosts"]</text>
+                <text class="text-xs text-muted">@hosts.TotalConnections</text>
+            </div>
+            @foreach (var group in hosts.Groups)
+            {
+                <ContextMenu @key="group.Id" Items="@GroupMenu(group)">
+                    <div class="@GroupClass(hosts.SelectedGroupId == group.Id)" @onclick="() => hosts.SelectedGroupId = group.Id">
+                        <Icon Document="@ArcIcons.Folder" Size="16px" />
+                        <text class="min-w-0 flex-1 truncate text-sm">@group.Name</text>
+                        <text class="text-xs text-muted">@group.Connections.Count</text>
+                    </div>
+                </ContextMenu>
+            }
+        </div>
+    </div>
+
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div class="flex items-center gap-2 border-b border-border px-5 py-3">
+            <text class="mr-2 text-lg font-semibold">@L["HostManagement"]</text>
+            <div class="flex-1"></div>
+            <div class="w-60" @ref="_searchBox">
+                <Input Value="@hosts.SearchText"
+                       ValueChanged="v => hosts.SearchText = v"
+                       Placeholder="@L["SearchPlaceholder"]"
+                       Size="ControlSize.Small" />
+            </div>
+            <Select Class="w-36"
+                    Size="ControlSize.Small"
+                    Options="@UiOptions.ProtocolFilter"
+                    Value="@UiOptions.ToValue(hosts.ProtocolFilter)"
+                    ValueChanged="v => hosts.ProtocolFilter = UiOptions.ParseProtocolFilter(v)" />
+            <DropdownMenu Items="@ToolbarMenu" Align="PopperAlign.End" Trigger="@MoreTrigger" />
+            <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => _ = hosts.QuickConnectLocalAsync()">
+                <Icon Document="@ArcIcons.Monitor" Size="16px" />
+                @L["QuickLocal"]
+            </Button>
+            <Button Size="ControlSize.Small" @onclick="() => hosts.AddConnection()">
+                <Icon Document="@ArcIcons.Plus" Size="16px" />
+                @L["AddConnection"]
+            </Button>
+        </div>
+
+        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            @if (hosts.IsLoaded && hosts.TotalConnections == 0)
+            {
+                <div class="flex h-full items-center justify-center">
+                    <EmptyState Icon="@ArcIcons.Server"
+                                Title="@L["NoHostsTitle"]"
+                                Description="@L["NoHostsEmptyHint"]"
+                                ActionLabel="@L["AddConnection"]"
+                                OnAction="() => hosts.AddConnection()" />
+                </div>
+            }
+            else if (hosts.IsLoaded)
+            {
+                var groups = hosts.DisplayGroups;
+                @if (groups.Count == 0)
+                {
+                    <div class="flex h-full items-center justify-center">
+                        <EmptyState Icon="@ArcIcons.Search" Title="@L["NoMatches"]" />
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col gap-6">
+                        @foreach (var view in groups)
+                        {
+                            <div @key="view.Group.Id" class="flex flex-col gap-3">
+                                <div class="flex items-center gap-2">
+                                    <Icon Document="@ArcIcons.Folder" Size="14px" />
+                                    <text class="text-sm font-semibold text-secondary">@view.Group.Name</text>
+                                    <Badge Variant="BadgeVariant.Secondary">@view.Connections.Count</Badge>
+                                </div>
+                                <div class="flex flex-wrap gap-3">
+                                    @foreach (var connection in view.Connections)
+                                    {
+                                        <HostCard @key="connection.Id" Connection="@connection" Hosts="@hosts" />
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    @if (hosts.Editor is { } draft)
+    {
+        <ConnectionEditor Hosts="@hosts" Draft="@draft" />
+    }
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    readonly Ref<Element> _searchBox = new();
+
+    static string GroupClass(bool selected)
+    {
+        const string baseClass = "flex cursor-pointer items-center gap-2 rounded-control px-3 py-2 transition-colors";
+        return selected
+            ? baseClass + " bg-accent-subtle text-accent"
+            : baseClass + " text-secondary hover:bg-surface-muted hover:text-foreground";
+    }
+
+    IReadOnlyList<ArcMenuItem> GroupMenu(ConnectionGroup group) =>
+    [
+        new ArcMenuItem("delete", L["Delete"], Icon: ArcIcons.Trash2, Danger: true, OnClick: () => _ = Store.Hosts.DeleteGroupAsync(group)),
+    ];
+
+    // DropdownMenu.Trigger is a single Node (not a NodeList slot), so the trigger button is created here.
+    static Node MoreTrigger => new AwA.Arc.Button
+    {
+        Variant = ButtonVariant.Secondary,
+        Size = ControlSize.Small,
+        Children = [new Icon { Document = ArcIcons.EllipsisVertical, Size = "16px" }],
+    };
+
+    IReadOnlyList<ArcMenuItem> ToolbarMenu =>
+    [
+        new ArcMenuItem("import", L["ImportConnections"], Icon: ArcIcons.Download, OnClick: () => _ = Store.Hosts.ImportConnectionsAsync(Platform)),
+        new ArcMenuItem("export", L["ExportConnections"], Icon: ArcIcons.Upload, OnClick: () => _ = Store.Hosts.ExportConnectionsAsync(Platform)),
+        new ArcMenuItem("ssh-config", L["ImportSshConfig"], Icon: ArcIcons.FileCode, OnClick: () => _ = Store.Hosts.ImportSshConfigAsync(Platform)),
+        ArcMenuItem.Separator(),
+        new ArcMenuItem("ping", L["RefreshPing"], Icon: ArcIcons.RefreshCw, OnClick: () => _ = Store.Hosts.PingAllAsync()),
+    ];
+}

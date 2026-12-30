@@ -9,9 +9,21 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.0" />
     <PackageReference Include="MSTest" Version="4.4.0" />
+    <!-- BrandIconGeneratorTests renders the app icons; SkiaSharp used to come transitively from Avalonia. -->
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\JxTerminal.csproj" />
+  </ItemGroup>
+
+  <!--
+    Tests for view models that are not ported to AwAUI stores yet (FontHelper/Snippets: phase 2,
+    SFTP: phase 3). They are re-enabled together with their replacement.
+  -->
+  <ItemGroup>
+    <Compile Remove="FontHelperTests.cs" />
+    <Compile Remove="SnippetsViewModelTests.cs" />
+    <Compile Remove="SftpTransferIntegrationTests.cs" />
   </ItemGroup>
 </Project>

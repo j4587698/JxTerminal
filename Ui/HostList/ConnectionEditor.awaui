@@ -1,0 +1,166 @@
+@* Add / edit connection form (SSH, Telnet, Serial). *@
+<Dialog Open="true" OpenChanged="OnOpenChanged">
+    <DialogContent Class="max-w-[620px]">
+        <DialogHeader>
+            <DialogTitle>@(Draft.IsNew ? L["AddConnection"] : L["ConnectionDetails"])</DialogTitle>
+        </DialogHeader>
+
+        <div class="flex max-h-[560px] flex-col gap-4 overflow-y-auto pr-1">
+            <div class="flex gap-3">
+                <FormItem Label="@L["Name"]" Class="flex-1">
+                    <Input Value="@Draft.Name" ValueChanged="v => Draft.Name = v" />
+                </FormItem>
+                <FormItem Label="@L["Group"]" Class="w-48">
+                    <Select Options="@UiOptions.Groups(Draft.AvailableGroups)"
+                            Value="@Draft.SelectedGroup"
+                            ValueChanged="v => Draft.SelectedGroup = v" />
+                </FormItem>
+            </div>
+
+            <FormItem Label="@L["Protocol"]">
+                <SegmentedControl Options="@UiOptions.ConnectionTypes"
+                                  Value="@Draft.Type.ToString()"
+                                  ValueChanged="v => Draft.Type = UiOptions.ParseEnum(v, ConnectionType.Ssh)" />
+            </FormItem>
+
+            @if (Draft.Type == ConnectionType.Serial)
+            {
+                <FormItem Label="@L["PortName"]">
+                    <div class="flex gap-2">
+                        <Select Class="flex-1"
+                                Options="@UiOptions.SerialPorts(Draft.AvailableSerialPorts)"
+                                Value="@Draft.SerialPortName"
+                                Placeholder="@(Draft.AvailableSerialPorts.Count == 0 ? L["NoDevicesFound"] : L["SelectPort"])"
+                                ValueChanged="v => Draft.SerialPortName = v" />
+                        <Button Variant="ButtonVariant.Secondary" @onclick="() => Draft.RefreshSerialPorts()">
+                            <Icon Document="@ArcIcons.RefreshCw" Size="16px" />
+                            @L["Refresh"]
+                        </Button>
+                    </div>
+                </FormItem>
+                <div class="flex gap-3">
+                    <FormItem Label="@L["BaudRate"]" Class="flex-1">
+                        <Select Options="@UiOptions.BaudRates"
+                                Value="@Draft.BaudRate.ToString()"
+                                ValueChanged="v => Draft.BaudRate = UiOptions.ParseInt(v, 9600)" />
+                    </FormItem>
+                    <FormItem Label="@L["DataBits"]" Class="flex-1">
+                        <Select Options="@UiOptions.DataBits"
+                                Value="@Draft.DataBits.ToString()"
+                                ValueChanged="v => Draft.DataBits = UiOptions.ParseInt(v, 8)" />
+                    </FormItem>
+                </div>
+                <div class="flex gap-3">
+                    <FormItem Label="@L["Parity"]" Class="flex-1">
+                        <Select Options="@UiOptions.Parities"
+                                Value="@Draft.Parity.ToString()"
+                                ValueChanged="v => Draft.Parity = UiOptions.ParseEnum(v, System.IO.Ports.Parity.None)" />
+                    </FormItem>
+                    <FormItem Label="@L["StopBits"]" Class="flex-1">
+                        <Select Options="@UiOptions.StopBitOptions"
+                                Value="@Draft.StopBits.ToString()"
+                                ValueChanged="v => Draft.StopBits = UiOptions.ParseEnum(v, System.IO.Ports.StopBits.One)" />
+                    </FormItem>
+                </div>
+                <FormItem Label="@L["FlowControl"]">
+                    <Select Options="@UiOptions.Handshakes"
+                            Value="@Draft.Handshake.ToString()"
+                            ValueChanged="v => Draft.Handshake = UiOptions.ParseEnum(v, System.IO.Ports.Handshake.None)" />
+                </FormItem>
+            }
+            else
+            {
+                <div class="flex gap-3">
+                    <FormItem Label="@L["Host"]" Class="flex-1">
+                        <Input Value="@Draft.Host" ValueChanged="v => Draft.Host = v" Placeholder="@L["Host"]" />
+                    </FormItem>
+                    <FormItem Label="@L["Port"]" Class="w-32">
+                        <NumberField Value="@((double)Draft.Port)"
+                                     ValueChanged="v => Draft.Port = (int)v"
+                                     Min="1"
+                                     Max="65535"
+                                     ShowSteppers="false" />
+                    </FormItem>
+                </div>
+                <FormItem Label="@L["Username"]">
+                    <Input Value="@Draft.Username" ValueChanged="v => Draft.Username = v" Placeholder="@L["Username"]" />
+                </FormItem>
+
+                @if (Draft.Type == ConnectionType.Ssh)
+                {
+                    <FormItem Label="@L["AuthenticationMethod"]">
+                        <Select Options="@UiOptions.AuthTypes"
+                                Value="@Draft.AuthenticationType.ToString()"
+                                ValueChanged="v => Draft.AuthenticationType = UiOptions.ParseEnum(v, SshAuthenticationType.Password)" />
+                    </FormItem>
+
+                    @if (Draft.AuthenticationType == SshAuthenticationType.Password)
+                    {
+                        <FormItem Label="@L["Password"]">
+                            <PasswordField Value="@Draft.Password" ValueChanged="v => Draft.Password = v" Placeholder="@L["Password"]" />
+                        </FormItem>
+                    }
+                    else if (Draft.AuthenticationType == SshAuthenticationType.Key)
+                    {
+                        @if (UiOptions.HasStoredKeys)
+                        {
+                            <FormItem Label="@L["SelectKeyFromStore"]">
+                                <Select Options="@UiOptions.KeyStoreKeys()"
+                                        Value="@(Draft.KeyStoreId?.ToString() ?? string.Empty)"
+                                        ValueChanged="v => Draft.KeyStoreId = Guid.TryParse(v, out var id) ? id : null" />
+                            </FormItem>
+                        }
+                        <FormItem Label="@L["OrCustomKeyPath"]">
+                            <div class="flex gap-2">
+                                <Input Class="flex-1" Value="@Draft.KeyFilePath" ValueChanged="v => Draft.KeyFilePath = v" Placeholder="@L["KeyPath"]" />
+                                <Tooltip Content="@L["SelectPrivateKey"]">
+                                    <Button Variant="ButtonVariant.Secondary" @onclick="() => _ = PickKeyFileAsync()">
+                                        <Icon Document="@ArcIcons.FolderOpen" Size="16px" />
+                                    </Button>
+                                </Tooltip>
+                            </div>
+                        </FormItem>
+                        <FormItem Label="@L["Passphrase"]">
+                            <PasswordField Value="@Draft.Passphrase" ValueChanged="v => Draft.Passphrase = v" Placeholder="@L["Optional"]" />
+                        </FormItem>
+                    }
+                    else
+                    {
+                        <text class="text-sm italic text-muted">@L["AskPasswordTip"]</text>
+                    }
+                }
+            }
+        </div>
+
+        <DialogFooter>
+            <Button Variant="ButtonVariant.Secondary" @onclick="() => Hosts.CancelEdit()">@L["Cancel"]</Button>
+            <Button Disabled="@(!Draft.CanSave)" @onclick="() => Hosts.SaveEditor()">@L["Save"]</Button>
+        </DialogFooter>
+    </DialogContent>
+</Dialog>
+
+@code {
+    public HostStore Hosts { get; set; } = null!;
+    public ConnectionDraft Draft { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    void OnOpenChanged(bool open)
+    {
+        if (!open) Hosts.CancelEdit();
+    }
+
+    async System.Threading.Tasks.Task PickKeyFileAsync()
+    {
+        var result = await Platform.Files.PickFilesAsync(new AwAUI.Platform.FilePickerOptions
+        {
+            Title = L["SelectPrivateKey"],
+            AllowMultiple = false,
+        });
+        if (result.IsOk && result.Value is { Count: > 0 } files && !string.IsNullOrEmpty(files[0].Path))
+        {
+            Draft.KeyFilePath = files[0].Path;
+            Draft.KeyStoreId = null;
+        }
+    }
+}

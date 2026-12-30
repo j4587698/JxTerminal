@@ -1,14 +1,11 @@
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using CommunityToolkit.Mvvm.ComponentModel;
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace JxTerminal.Models;
 
-public partial class TerminalSettings : ObservableObject
+public class TerminalSettings : ReactiveModel
 {
     private static TerminalColorScheme CreateDefaultColorScheme()
     {
@@ -25,11 +22,11 @@ public partial class TerminalSettings : ObservableObject
     [JsonIgnore]
     public TerminalColorScheme ColorScheme
     {
-        get => _colorScheme;
+        get { Track(); return _colorScheme; }
         set
         {
             var old = _colorScheme;
-            if (SetProperty(ref _colorScheme, value))
+            if (Set(ref _colorScheme, value))
             {
                 OnColorSchemeChanged(old, value);
             }
@@ -44,10 +41,10 @@ public partial class TerminalSettings : ObservableObject
     /// </summary>
     public string ColorSchemeName
     {
-        get => _colorSchemeName;
+        get { Track(); return _colorSchemeName; }
         set
         {
-            if (SetProperty(ref _colorSchemeName, value))
+            if (Set(ref _colorSchemeName, value))
             {
                 if (ColorScheme == null || ColorScheme.Name != value)
                 {
@@ -69,8 +66,8 @@ public partial class TerminalSettings : ObservableObject
     /// </summary>
     public System.Collections.Generic.List<TerminalColorScheme> CustomColorSchemes
     {
-        get => _customColorSchemes;
-        set => SetProperty(ref _customColorSchemes, value ?? new());
+        get { Track(); return _customColorSchemes; }
+        set => Set(ref _customColorSchemes, value ?? new());
     }
 
     /// <summary>
@@ -96,49 +93,40 @@ public partial class TerminalSettings : ObservableObject
     private string _language = "zh-CN";
     public string Language
     {
-        get => _language;
-        set => SetProperty(ref _language, value);
+        get { Track(); return _language; }
+        set => Set(ref _language, value);
     }
 
     private string _themeMode = "Dark";
     public string ThemeMode
     {
-        get => _themeMode;
-        set => SetProperty(ref _themeMode, value);
+        get { Track(); return _themeMode; }
+        set => Set(ref _themeMode, value);
     }
 
     private string _accentColor = "#2563EB";
     public string AccentColor
     {
-        get => _accentColor;
-        set => SetProperty(ref _accentColor, value);
+        get { Track(); return _accentColor; }
+        set => Set(ref _accentColor, value);
     }
 
     private void OnColorSchemeChanged(TerminalColorScheme? oldValue, TerminalColorScheme newValue)
     {
         if (oldValue != null)
         {
-            oldValue.PropertyChanged -= OnColorSchemePropertyChanged;
+            oldValue.Changed -= OnColorSchemePropertyChanged;
         }
         if (newValue != null)
         {
-            newValue.PropertyChanged += OnColorSchemePropertyChanged;
+            newValue.Changed += OnColorSchemePropertyChanged;
             ColorSchemeName = newValue.Name;
         }
-        // Notify that derived and child properties have changed
-        OnPropertyChanged(nameof(BackgroundColor));
-        OnPropertyChanged(nameof(ForegroundColor));
-        OnPropertyChanged(nameof(ColorScheme));
+        NotifyChanged(nameof(ColorScheme));
     }
 
-    private void OnColorSchemePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnColorSchemePropertyChanged(string propertyName)
     {
-        // When any color in the scheme changes, propagate notifications
-        if (e.PropertyName == nameof(TerminalColorScheme.Background))
-            OnPropertyChanged(nameof(BackgroundColor));
-        else if (e.PropertyName == nameof(TerminalColorScheme.Foreground))
-            OnPropertyChanged(nameof(ForegroundColor));
-        
         // If current scheme is custom, ensure the matching custom scheme in CustomColorSchemes is kept up-to-date
         if (!ColorScheme.IsBuiltIn)
         {
@@ -154,20 +142,20 @@ public partial class TerminalSettings : ObservableObject
         }
 
         // Trigger a general change notification for auto-save
-        OnPropertyChanged(nameof(ColorScheme));
+        NotifyChanged(nameof(ColorScheme));
     }
 
     /// <summary>
     /// Convenience property: gets the background color from the active color scheme.
     /// </summary>
     [JsonIgnore]
-    public Color BackgroundColor => ColorScheme.Background;
+    public TermColor BackgroundColor => ColorScheme.Background;
 
     /// <summary>
     /// Convenience property: gets the foreground color from the active color scheme.
     /// </summary>
     [JsonIgnore]
-    public Color ForegroundColor => ColorScheme.Foreground;
+    public TermColor ForegroundColor => ColorScheme.Foreground;
 
     // Legacy hex properties kept for backward compatibility during deserialization
     public string? BackgroundColorHex
@@ -176,7 +164,7 @@ public partial class TerminalSettings : ObservableObject
         set
         {
             // Migration: if old settings had individual color hex, apply to scheme
-            if (value != null && Color.TryParse(value, out var color))
+            if (value != null && TermColor.TryParse(value, out var color))
             {
                 ColorScheme.Background = color;
             }
@@ -188,7 +176,7 @@ public partial class TerminalSettings : ObservableObject
         get => null;
         set
         {
-            if (value != null && Color.TryParse(value, out var color))
+            if (value != null && TermColor.TryParse(value, out var color))
             {
                 ColorScheme.Foreground = color;
             }
@@ -200,36 +188,36 @@ public partial class TerminalSettings : ObservableObject
     private string _fontFamily = DefaultFontFamily;
     public string FontFamily
     {
-        get => _fontFamily;
+        get { Track(); return _fontFamily; }
         set
         {
             if (string.IsNullOrWhiteSpace(value) && value != DefaultFontFamily)
             {
                 value = DefaultFontFamily;
             }
-            SetProperty(ref _fontFamily, value);
+            Set(ref _fontFamily, value);
         }
     }
 
     private double _fontSize = 14;
     public double FontSize
     {
-        get => _fontSize;
-        set => SetProperty(ref _fontSize, value);
+        get { Track(); return _fontSize; }
+        set => Set(ref _fontSize, value);
     }
 
     private bool _enableColors = true;
     public bool EnableColors
     {
-        get => _enableColors;
-        set => SetProperty(ref _enableColors, value);
+        get { Track(); return _enableColors; }
+        set => Set(ref _enableColors, value);
     }
 
     private int _scrollbackLines = 1000;
     public int ScrollbackLines
     {
-        get => _scrollbackLines;
-        set => SetProperty(ref _scrollbackLines, value);
+        get { Track(); return _scrollbackLines; }
+        set => Set(ref _scrollbackLines, value);
     }
 
     /// <summary>
@@ -238,8 +226,8 @@ public partial class TerminalSettings : ObservableObject
     private string _localShellKind = "Auto";
     public string LocalShellKind
     {
-        get => _localShellKind;
-        set => SetProperty(ref _localShellKind, value);
+        get { Track(); return _localShellKind; }
+        set => Set(ref _localShellKind, value);
     }
 
     /// <summary>
@@ -248,24 +236,24 @@ public partial class TerminalSettings : ObservableObject
     private string _remoteEncoding = "UTF-8";
     public string RemoteEncoding
     {
-        get => _remoteEncoding;
-        set => SetProperty(ref _remoteEncoding, value);
+        get { Track(); return _remoteEncoding; }
+        set => Set(ref _remoteEncoding, value);
     }
 
     /// <summary>Automatically copy selected terminal text to the clipboard.</summary>
     private bool _copyOnSelect;
     public bool CopyOnSelect
     {
-        get => _copyOnSelect;
-        set => SetProperty(ref _copyOnSelect, value);
+        get { Track(); return _copyOnSelect; }
+        set => Set(ref _copyOnSelect, value);
     }
 
     /// <summary>Cursor shape: Block, Bar or Underline.</summary>
     private string _cursorStyle = "Block";
     public string CursorStyle
     {
-        get => _cursorStyle;
-        set => SetProperty(ref _cursorStyle, value);
+        get { Track(); return _cursorStyle; }
+        set => Set(ref _cursorStyle, value);
     }
 
     /// <summary>
@@ -275,8 +263,8 @@ public partial class TerminalSettings : ObservableObject
     private bool _reuseWindowForCommandLine = true;
     public bool ReuseWindowForCommandLine
     {
-        get => _reuseWindowForCommandLine;
-        set => SetProperty(ref _reuseWindowForCommandLine, value);
+        get { Track(); return _reuseWindowForCommandLine; }
+        set => Set(ref _reuseWindowForCommandLine, value);
     }
 
     // ---------------- AI assistant ----------------
@@ -289,16 +277,16 @@ public partial class TerminalSettings : ObservableObject
     private string _aiEndpoint = "";
     public string AiEndpoint
     {
-        get => _aiEndpoint;
-        set => SetProperty(ref _aiEndpoint, value);
+        get { Track(); return _aiEndpoint; }
+        set => Set(ref _aiEndpoint, value);
     }
 
     /// <summary>Model name sent in chat completion requests, e.g. gpt-4o-mini.</summary>
     private string _aiModel = "";
     public string AiModel
     {
-        get => _aiModel;
-        set => SetProperty(ref _aiModel, value);
+        get { Track(); return _aiModel; }
+        set => Set(ref _aiModel, value);
     }
 
     /// <summary>
@@ -308,8 +296,8 @@ public partial class TerminalSettings : ObservableObject
     private bool _aiAutoApproveCommands = true;
     public bool AiAutoApproveCommands
     {
-        get => _aiAutoApproveCommands;
-        set => SetProperty(ref _aiAutoApproveCommands, value);
+        get { Track(); return _aiAutoApproveCommands; }
+        set => Set(ref _aiAutoApproveCommands, value);
     }
 
     /// <summary>
@@ -318,8 +306,8 @@ public partial class TerminalSettings : ObservableObject
     private int _aiMaxToolRounds = 25;
     public int AiMaxToolRounds
     {
-        get => _aiMaxToolRounds;
-        set => SetProperty(ref _aiMaxToolRounds, value);
+        get { Track(); return _aiMaxToolRounds; }
+        set => Set(ref _aiMaxToolRounds, value);
     }
 
     private string _aiApiKey = "";
@@ -328,13 +316,13 @@ public partial class TerminalSettings : ObservableObject
     [JsonIgnore]
     public string AiApiKey
     {
-        get => _aiApiKey;
+        get { Track(); return _aiApiKey; }
         set
         {
             if (_aiApiKey != value)
             {
                 _aiApiKey = value;
-                OnPropertyChanged();
+                NotifyChanged(nameof(AiApiKey));
             }
         }
     }
@@ -354,89 +342,59 @@ public partial class TerminalSettings : ObservableObject
     private bool _enableSuggestions = true;
     public bool EnableSuggestions
     {
-        get => _enableSuggestions;
-        set => SetProperty(ref _enableSuggestions, value);
+        get { Track(); return _enableSuggestions; }
+        set => Set(ref _enableSuggestions, value);
     }
 
     /// <summary>Maximum number of executed terminal commands preserved in history (LRU).</summary>
     private int _historyRetentionLimit = 1000;
     public int HistoryRetentionLimit
     {
-        get => _historyRetentionLimit;
-        set => SetProperty(ref _historyRetentionLimit, value);
+        get { Track(); return _historyRetentionLimit; }
+        set => Set(ref _historyRetentionLimit, value);
     }
 
     private FolderTransferMode _folderTransferMode = FolderTransferMode.TarGz;
     public FolderTransferMode FolderTransferMode
     {
-        get => _folderTransferMode;
-        set => SetProperty(ref _folderTransferMode, value);
+        get { Track(); return _folderTransferMode; }
+        set => Set(ref _folderTransferMode, value);
     }
 
     private bool _autoExtractAfterTransfer = true;
     public bool AutoExtractAfterTransfer
     {
-        get => _autoExtractAfterTransfer;
-        set => SetProperty(ref _autoExtractAfterTransfer, value);
+        get { Track(); return _autoExtractAfterTransfer; }
+        set => Set(ref _autoExtractAfterTransfer, value);
     }
 
     private string? _backgroundImagePath;
     public string? BackgroundImagePath
     {
-        get => _backgroundImagePath;
-        set
-        {
-            if (SetProperty(ref _backgroundImagePath, value))
-            {
-                OnBackgroundImagePathChanged(value);
-            }
-        }
+        get { Track(); return _backgroundImagePath; }
+        set => Set(ref _backgroundImagePath, value);
     }
 
     private double _backgroundImageOpacity = 0.3;
     public double BackgroundImageOpacity
     {
-        get => _backgroundImageOpacity;
-        set => SetProperty(ref _backgroundImageOpacity, value);
+        get { Track(); return _backgroundImageOpacity; }
+        set => Set(ref _backgroundImageOpacity, value);
     }
 
-    private IImage? _backgroundImage;
+    /// <summary>
+    /// Absolute path of the terminal wallpaper when <see cref="BackgroundImagePath"/> points to an
+    /// existing file (relative paths resolve against the app data root); otherwise null.
+    /// </summary>
     [JsonIgnore]
-    public IImage? BackgroundImage
+    public string? ResolvedBackgroundImagePath
     {
-        get => _backgroundImage;
-        set => SetProperty(ref _backgroundImage, value);
-    }
-
-    private void OnBackgroundImagePathChanged(string? value)
-    {
-        // Release the previous bitmap so replacing the wallpaper does not leak
-        // decoded image memory.
-        if (BackgroundImage is IDisposable disposable)
-            disposable.Dispose();
-
-        if (string.IsNullOrWhiteSpace(value))
+        get
         {
-            BackgroundImage = null;
-            return;
-        }
-
-        var fullPath = Services.PathConfig.GetFullPath(value);
-
-        if (!File.Exists(fullPath))
-        {
-            BackgroundImage = null;
-            return;
-        }
-
-        try
-        {
-            BackgroundImage = new Bitmap(fullPath);
-        }
-        catch (Exception ex)
-        {
-            Services.AppLog.Warn($"Error loading background image: {ex.Message}");
-            BackgroundImage = null;
+            var value = BackgroundImagePath;
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var fullPath = Services.PathConfig.GetFullPath(value);
+            return File.Exists(fullPath) ? fullPath : null;
         }
     }
 

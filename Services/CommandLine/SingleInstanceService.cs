@@ -1,12 +1,12 @@
-using System;
+﻿using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Avalonia.Controls;
-using Avalonia.Threading;
+using AwAUI.Platform;
+using AwAUI.UI;
 
 namespace JxTerminal.Services.CommandLine;
 
@@ -119,13 +119,13 @@ public static class SingleInstanceService
     }
 
     /// <summary>
-    /// Brings the specified Avalonia window to the foreground and restores if minimized.
+    /// Brings the specified window to the foreground and restores it if minimized.
     /// </summary>
     public static void BringWindowToFront(Window window)
     {
         if (window == null) return;
 
-        Dispatcher.UIThread.Post(() =>
+        UiThread.Post(() =>
         {
             try
             {
@@ -134,8 +134,8 @@ public static class SingleInstanceService
                     window.WindowState = WindowState.Normal;
                 }
 
-                window.Show();
                 window.Activate();
+                window.BringToFront();
 
                 if (OperatingSystem.IsWindows())
                 {

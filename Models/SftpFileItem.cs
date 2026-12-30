@@ -1,7 +1,18 @@
-using Material.Icons;
-using Renci.SshNet.Sftp;
+﻿using Renci.SshNet.Sftp;
 
 namespace JxTerminal.Models;
+
+/// <summary>Icon category of a remote file entry (mapped to a concrete glyph by the UI).</summary>
+public enum FileIconKind
+{
+    File,
+    Folder,
+    Document,
+    Image,
+    Archive,
+    Code,
+    Script
+}
 
 public class SftpFileItem
 {
@@ -10,7 +21,7 @@ public class SftpFileItem
     public bool IsDirectory { get; }
     public long Size { get; }
     public string Permissions { get; } = "";
-    public MaterialIconKind Icon { get; }
+    public FileIconKind Icon { get; }
     
     // Display size: "-" for directories, formatted size for files
     public string DisplaySize => IsDirectory ? "-" : FormatSize(Size);
@@ -37,7 +48,7 @@ public class SftpFileItem
         Path = string.IsNullOrEmpty(path) ? "/" + name : path;
         IsDirectory = isDirectory;
         Size = size;
-        Icon = isDirectory ? MaterialIconKind.Folder : MaterialIconKind.FileDocument;
+        Icon = isDirectory ? FileIconKind.Folder : FileIconKind.Document;
     }
 
     public SftpFileItem(ISftpFile file)
@@ -51,7 +62,7 @@ public class SftpFileItem
 
         if (IsDirectory)
         {
-            Icon = MaterialIconKind.Folder;
+            Icon = FileIconKind.Folder;
         }
         else
         {
@@ -59,12 +70,12 @@ public class SftpFileItem
             var ext = System.IO.Path.GetExtension(Name).ToLower();
             Icon = ext switch
             {
-                ".txt" or ".md" or ".log" => MaterialIconKind.FileDocument,
-                ".jpg" or ".png" or ".gif" => MaterialIconKind.FileImage,
-                ".zip" or ".tar" or ".gz" => MaterialIconKind.ZipBox,
-                ".cs" or ".js" or ".py" or ".html" => MaterialIconKind.CodeBraces,
-                ".sh" or ".bash" => MaterialIconKind.ScriptText,
-                _ => MaterialIconKind.File
+                ".txt" or ".md" or ".log" => FileIconKind.Document,
+                ".jpg" or ".png" or ".gif" => FileIconKind.Image,
+                ".zip" or ".tar" or ".gz" => FileIconKind.Archive,
+                ".cs" or ".js" or ".py" or ".html" => FileIconKind.Code,
+                ".sh" or ".bash" => FileIconKind.Script,
+                _ => FileIconKind.File
             };
         }
     }

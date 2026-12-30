@@ -2,7 +2,7 @@ using System;
 using System.Reflection;
 using System.Threading.Tasks;
 using JxTerminal.Models;
-using JxTerminal.ViewModels;
+using JxTerminal.Stores;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace JxTerminal.Tests;
@@ -54,14 +54,14 @@ public class TerminalWindowResizeTests
     }
 
     [TestMethod]
-    public void TerminalViewModel_Resize_ForwardsToSession_EvenWhenDisconnected()
+    public void TerminalTab_Resize_ForwardsToSession_EvenWhenDisconnected()
     {
         var session = new FakeTerminalSession { IsConnected = false };
         var settings = new TerminalSettings();
-        using var vm = new TerminalViewModel(session, settings);
+        using var tab = new TerminalTab(session, settings);
 
-        // Simulate control layout pass before connection finishes
-        vm.Resize(35, 120, 1024, 768);
+        // Simulate the view's layout pass before the connection finishes
+        tab.Resize(35, 120, 1024, 768);
 
         Assert.AreEqual(1, session.ResizeCallCount);
         Assert.AreEqual(35, session.LastRows);
@@ -71,21 +71,36 @@ public class TerminalWindowResizeTests
     }
 
     [TestMethod]
-    public void TerminalViewModel_OnConnected_SynchronizesActualTerminalDimensions()
+    public void TerminalTab_ViewportSizeChanged_ResizesBackendAndSession()
     {
         var session = new FakeTerminalSession { IsConnected = false };
         var settings = new TerminalSettings();
-        using var vm = new TerminalViewModel(session, settings);
+        using var tab = new TerminalTab(session, settings);
 
-        // Initial buffer resize from UI control
-        vm.Terminal.Resize(150, 45);
+        tab.OnViewportSizeChanged(132, 40);
 
-        // When connection succeeds, OnConnected must sync actual terminal rows/cols to session
+        Assert.AreEqual(132, tab.Backend.Columns);
+        Assert.AreEqual(40, tab.Backend.Rows);
+        Assert.AreEqual(40, session.LastRows);
+        Assert.AreEqual(132, session.LastCols);
+    }
+
+    [TestMethod]
+    public void TerminalTab_OnConnected_SynchronizesActualTerminalDimensions()
+    {
+        var session = new FakeTerminalSession { IsConnected = false };
+        var settings = new TerminalSettings();
+        using var tab = new TerminalTab(session, settings);
+
+        // Grid size set by the view before the session is up
+        tab.Backend.Resize(150, 45);
+
+        // When the connection succeeds, OnConnected must sync the actual grid to the session
         session.FireConnected();
-        try { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); } catch { }
 
         Assert.AreEqual(45, session.LastRows);
         Assert.AreEqual(150, session.LastCols);
+        Assert.IsTrue(tab.IsConnected);
     }
 
     [TestMethod]

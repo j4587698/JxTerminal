@@ -1,34 +1,33 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Porta.Pty;
+using AwA.Arc.Terminal;
 
 namespace JxTerminal.Models;
 
 /// <summary>
-/// Local shell session using PTY for proper terminal emulation.
+/// Local shell session hosted in a native pseudo terminal (ConPTY on Windows, POSIX PTY elsewhere)
+/// through AwA.Arc.Terminal's <see cref="TerminalPty"/>.
 /// </summary>
 public class PtyLocalShellSession : ITerminalSession
 {
     private readonly string _shellKind;
-    private IPtyConnection? _pty;
-    private bool _isConnected;
-    private CancellationTokenSource? _readCts;
+    private ITerminalPty? _pty;
+    private volatile bool _isConnected;
     // Stateful so multi-byte characters split across reads survive.
     private readonly Decoder _decoder;
     private readonly Encoding _encoding;
+    private readonly object _decodeLock = new();
     // Guards against raising Disconnected more than once per connection lifetime.
     private int _disconnectedInvoked;
 
-    // Window dimensions (persists across connect lifecycle so SpawnAsync uses the actual size)
+    // Window dimensions (persist across the connect lifecycle so the PTY starts at the real size)
     private int _cols = 80;
     private int _rows = 24;
-    private int _width = 800;
-    private int _height = 600;
 
     public event Action<string>? DataReceived;
     public event Action? Connected;
@@ -42,15 +41,10 @@ public class PtyLocalShellSession : ITerminalSession
     public PtyLocalShellSession(string shellKind = "Auto")
     {
         _shellKind = shellKind;
-        _encoding = ResolveLocalEncoding();
+        // Modern ConPTY (Windows 10/11) and Unix PTYs emit and consume UTF-8 across the VT pipe.
+        _encoding = new UTF8Encoding(false);
         _decoder = _encoding.GetDecoder();
     }
-
-    /// <summary>
-    /// Modern ConPTY (Windows 10/11) and Unix PTYs emit and consume UTF-8 across
-    /// the pseudo-console VT pipe.
-    /// </summary>
-    private static Encoding ResolveLocalEncoding() => new UTF8Encoding(false);
 
     /// <summary>
     /// Resolves the requested shell kind to a platform executable.
@@ -99,37 +93,30 @@ public class PtyLocalShellSession : ITerminalSession
     {
         try
         {
-            var options = new PtyOptions
+            var options = new TerminalPtyOptions
             {
-                Name = $"JxTerminal-{Guid.NewGuid()}",
-                Cols = _cols > 0 ? _cols : 80,
+                FileName = ResolveShell(_shellKind),
+                Columns = _cols > 0 ? _cols : 80,
                 Rows = _rows > 0 ? _rows : 24,
-                Cwd = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                App = ResolveShell(_shellKind),
-                Environment = new Dictionary<string, string>
+                WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Term = "xterm-256color",
+                Environment = new Dictionary<string, string?>
                 {
-                    { "TERM", "xterm-256color" },
-                    { "COLORTERM", "truecolor" }
+                    ["COLORTERM"] = "truecolor"
                 }
             };
 
-            _pty = await PtyProvider.SpawnAsync(options, CancellationToken.None);
-            _isConnected = true;
             Interlocked.Exchange(ref _disconnectedInvoked, 0);
-
-            try { _pty.Resize(_cols > 0 ? _cols : 80, _rows > 0 ? _rows : 24); } catch { }
-
-            // Handle process exit
-            _pty.ProcessExited += (sender, e) =>
+            // Spawning a ConPTY host can take a moment; keep it off the UI thread.
+            _pty = await Task.Run(() => TerminalPty.Start(options, OnOutput, OnExited));
+            _isConnected = !_pty.HasExited;
+            if (!_isConnected)
             {
                 FireDisconnectedOnce();
-            };
+                return;
+            }
 
             Connected?.Invoke();
-
-            // Start reading output
-            _readCts = new CancellationTokenSource();
-            _ = ReadOutputAsync(_readCts);
         }
         catch (Exception ex)
         {
@@ -137,47 +124,22 @@ public class PtyLocalShellSession : ITerminalSession
         }
     }
 
-    private async Task ReadOutputAsync(CancellationTokenSource cts)
+    private void OnOutput(object? sender, byte[] bytes)
     {
-        var cancellationToken = cts.Token;
-        var buffer = new byte[4096];
-        try
+        if (bytes.Length == 0) return;
+        string text;
+        // Stateful decode keeps UTF-8 sequences that span read boundaries intact.
+        lock (_decodeLock)
         {
-            while (!cancellationToken.IsCancellationRequested && _pty != null && _isConnected)
-            {
-                int bytesRead = await _pty.ReaderStream.ReadAsync(buffer, 0, buffer.Length, cancellationToken);
-                if (bytesRead > 0)
-                {
-                    // Stateful decode keeps UTF-8 sequences that span read boundaries intact.
-                    var chars = new char[_decoder.GetCharCount(buffer, 0, bytesRead, false)];
-                    int count = _decoder.GetChars(buffer, 0, bytesRead, chars, 0, false);
-                    if (count > 0) DataReceived?.Invoke(new string(chars, 0, count));
-                }
-                else if (bytesRead == 0)
-                {
-                    break;
-                }
-            }
+            var chars = new char[_decoder.GetCharCount(bytes, 0, bytes.Length, false)];
+            int count = _decoder.GetChars(bytes, 0, bytes.Length, chars, 0, false);
+            if (count == 0) return;
+            text = new string(chars, 0, count);
         }
-        catch (OperationCanceledException)
-        {
-            // Normal cancellation
-        }
-        catch (Exception ex)
-        {
-            if (_isConnected)
-            {
-                ErrorOccurred?.Invoke(ex);
-            }
-        }
-        finally
-        {
-            FireDisconnectedOnce();
-            // The loop has fully unwound, so no token registration can still be
-            // in flight; safe to release the CTS here (Dispose only cancels).
-            cts.Dispose();
-        }
+        DataReceived?.Invoke(text);
     }
+
+    private void OnExited(object? sender, int exitCode) => FireDisconnectedOnce();
 
     private void FireDisconnectedOnce()
     {
@@ -190,21 +152,19 @@ public class PtyLocalShellSession : ITerminalSession
 
     public void Send(string data)
     {
-        if (_pty != null && _isConnected)
+        var pty = _pty;
+        if (pty == null || !_isConnected) return;
+        try
         {
-            try
+            byte[] bytes = _encoding.GetBytes(data);
+            lock (_writeLock)
             {
-                byte[] bytes = _encoding.GetBytes(data);
-                lock (_writeLock)
-                {
-                    _pty.WriterStream.Write(bytes, 0, bytes.Length);
-                    _pty.WriterStream.Flush();
-                }
+                pty.Write(bytes);
             }
-            catch (Exception ex)
-            {
-                ErrorOccurred?.Invoke(ex);
-            }
+        }
+        catch (Exception ex)
+        {
+            ErrorOccurred?.Invoke(ex);
         }
     }
 
@@ -213,34 +173,29 @@ public class PtyLocalShellSession : ITerminalSession
         if (cols <= 0 || rows <= 0) return;
         _cols = cols;
         _rows = rows;
-        if (width > 0) _width = width;
-        if (height > 0) _height = height;
 
-        if (_pty != null && _isConnected)
+        var pty = _pty;
+        if (pty == null || !_isConnected) return;
+        try
         {
-            try
-            {
-                _pty.Resize(cols, rows);
-            }
-            catch (Exception ex)
-            {
-                ErrorOccurred?.Invoke(ex);
-            }
+            pty.Resize(cols, rows);
+        }
+        catch (Exception ex)
+        {
+            ErrorOccurred?.Invoke(ex);
         }
     }
 
     public void Dispose()
     {
-        // Only cancel here: the token may still be registered by an in-flight ReadAsync;
-        // the CTS itself is disposed by ReadOutputAsync once its loop has unwound.
-        try { _readCts?.Cancel(); } catch (ObjectDisposedException) { }
-
-        try
+        var pty = Interlocked.Exchange(ref _pty, null);
+        if (pty != null)
         {
-            _pty?.Kill();
-            _pty?.Dispose();
+            pty.OutputReceived -= OnOutput;
+            pty.Exited -= OnExited;
+            try { pty.Kill(); } catch { }
+            try { pty.Dispose(); } catch { }
         }
-        catch { }
 
         FireDisconnectedOnce();
     }

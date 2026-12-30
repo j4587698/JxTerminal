@@ -98,8 +98,8 @@ public class TerminalSettingsSerializationTests
         {
             Name = "My Custom Scheme",
             IsBuiltIn = false,
-            Background = Avalonia.Media.Colors.DarkSlateBlue,
-            Foreground = Avalonia.Media.Colors.MintCream
+            Background = TermColor.FromUInt32(0xFF483D8B),
+            Foreground = TermColor.FromUInt32(0xFFF5FFFA)
         };
         settings.CustomColorSchemes.Add(custom);
 
@@ -110,8 +110,8 @@ public class TerminalSettingsSerializationTests
         Assert.IsTrue(restored.ColorScheme.IsBuiltIn);
         Assert.AreEqual(1, restored.CustomColorSchemes.Count);
         Assert.AreEqual("My Custom Scheme", restored.CustomColorSchemes[0].Name);
-        Assert.AreEqual(Avalonia.Media.Colors.DarkSlateBlue, restored.CustomColorSchemes[0].Background);
-        Assert.AreEqual(Avalonia.Media.Colors.MintCream, restored.CustomColorSchemes[0].Foreground);
+        Assert.AreEqual(TermColor.FromUInt32(0xFF483D8B), restored.CustomColorSchemes[0].Background);
+        Assert.AreEqual(TermColor.FromUInt32(0xFFF5FFFA), restored.CustomColorSchemes[0].Foreground);
     }
 
     [TestMethod]
@@ -122,8 +122,8 @@ public class TerminalSettingsSerializationTests
         {
             Name = "Retro Amber",
             IsBuiltIn = false,
-            Background = Avalonia.Media.Color.FromRgb(10, 10, 10),
-            Foreground = Avalonia.Media.Color.FromRgb(255, 176, 0)
+            Background = TermColor.FromRgb(10, 10, 10),
+            Foreground = TermColor.FromRgb(255, 176, 0)
         };
         settings.ApplyScheme(custom);
 
@@ -135,8 +135,8 @@ public class TerminalSettingsSerializationTests
 
         Assert.AreEqual("Retro Amber", restored.ColorSchemeName);
         Assert.IsFalse(restored.ColorScheme.IsBuiltIn);
-        Assert.AreEqual(Avalonia.Media.Color.FromRgb(10, 10, 10), restored.ColorScheme.Background);
-        Assert.AreEqual(Avalonia.Media.Color.FromRgb(255, 176, 0), restored.ColorScheme.Foreground);
+        Assert.AreEqual(TermColor.FromRgb(10, 10, 10), restored.ColorScheme.Background);
+        Assert.AreEqual(TermColor.FromRgb(255, 176, 0), restored.ColorScheme.Foreground);
         Assert.AreEqual(1, restored.CustomColorSchemes.Count);
     }
 

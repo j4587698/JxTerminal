@@ -1,0 +1,121 @@
+@* One terminal tab: find bar, the Arc terminal view and the disconnected overlay. *@
+@{
+    var searchVisible = Tab.IsSearchVisible;
+    UseEffect(() =>
+    {
+        if (searchVisible) UiThread.Post(() => ElementFocus.FocusTextInput(_searchBox.Current));
+        return null;
+    }, searchVisible);
+}
+<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    @if (searchVisible)
+    {
+        <div class="flex shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
+            <Icon Document="@ArcIcons.Search" Size="14px" />
+            <div class="w-64" @ref="_searchBox" @onkeydown="OnSearchKeyDown">
+                <Input Size="ControlSize.Small"
+                       Value="@Tab.SearchText"
+                       ValueChanged="v => Tab.SearchText = v"
+                       Placeholder="@L["FindPlaceholder"]" />
+            </div>
+            <text class="text-xs text-muted">@Tab.SearchSummary</text>
+            <Tooltip Content="@L["PreviousMatch"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.PreviousMatch()">
+                    <Icon Document="@ArcIcons.ChevronUp" Size="16px" />
+                </Button>
+            </Tooltip>
+            <Tooltip Content="@L["NextMatch"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.NextMatch()">
+                    <Icon Document="@ArcIcons.ChevronDown" Size="16px" />
+                </Button>
+            </Tooltip>
+            <div class="flex-1"></div>
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="CloseSearch">
+                <Icon Document="@ArcIcons.X" Size="16px" />
+            </Button>
+        </div>
+    }
+
+    <div class="flex min-h-0 min-w-0 flex-1" style="@SurfaceStyle" @ref="_terminalHost">
+        <TerminalView Backend="@Tab.Backend"
+                      FillContainer="true"
+                      ShowBorder="false"
+                      FontFamily="@Settings.FontFamily"
+                      FontSize="@((float)Settings.FontSize)"
+                      ForwardBackendOutput="true"
+                      OnData="@Tab.SendBytes"
+                      OnViewportSizeChanged="@Tab.OnViewportSizeChanged" />
+    </div>
+
+    @if (Tab.ShowOverlay)
+    {
+        <div class="terminal-overlay">
+            <div class="flex w-[360px] flex-col items-center gap-4 rounded-panel border border-border bg-surface-raised p-6 shadow-floating">
+                <StatusDot Status="@Tab.StatusDot" ShowLabel="false" Size="StatusDotSize.Lg" />
+                <text class="text-center text-sm text-secondary">@Tab.StatusMessage</text>
+                <div class="flex gap-2">
+                    <Button Variant="ButtonVariant.Secondary" @onclick="() => Store.Terminals.Close(Tab)">@L["Close"]</Button>
+                    <Button IsLoading="@Tab.IsConnecting" @onclick="() => _ = Tab.Reconnect()">
+                        <Icon Document="@ArcIcons.RotateCw" Size="16px" />
+                        @L["Reconnect"]
+                    </Button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    public TerminalTab Tab { get; set; } = null!;
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    readonly Ref<Element> _searchBox = new();
+    readonly Ref<Element> _terminalHost = new();
+
+    TerminalSettings Settings => Store.Settings;
+
+    string SurfaceStyle => $"background-color: {Tab.Settings.ColorScheme.Background.ToCss()}";
+
+    protected override void OnMount() => FocusTerminal();
+
+    void FocusTerminal() => UiThread.Post(() => ElementFocus.FocusTerminalSurface(_terminalHost.Current));
+
+    void CloseSearch()
+    {
+        if (Tab.IsSearchVisible) Tab.ToggleSearch();
+        FocusTerminal();
+    }
+
+    void OnSearchKeyDown(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        switch (e.Key)
+        {
+            case "Enter":
+                e.PreventDefault();
+                if ((e.Modifiers & AwAUI.Platform.KeyModifiers.Shift) != 0) Tab.PreviousMatch();
+                else Tab.NextMatch();
+                break;
+            case "Escape":
+                e.PreventDefault();
+                CloseSearch();
+                break;
+        }
+    }
+}
+
+<style>
+    .terminal-overlay {
+        position: absolute;
+        left: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: rgba(0, 0, 0, 0.55);
+    }
+</style>

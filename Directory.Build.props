@@ -2,4 +2,12 @@
   <PropertyGroup>
     <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
   </PropertyGroup>
+  <!--
+    NativeAOT switch for AwAUI desktop apps: pass NativeAot=true instead of a global PublishAot=true,
+    because a global PublishAot propagates into netstandard2.0 source-generator projects and fails
+    with NETSDK1207. Restore must see PublishAot=true to fetch the ILCompiler, so the mapping lives here.
+  -->
+  <PropertyGroup>
+    <PublishAot Condition="'$(PublishAot)' != 'true' and '$(NativeAot)' == 'true' and '$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory)))' == '$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory)))'">true</PublishAot>
+  </PropertyGroup>
 </Project>

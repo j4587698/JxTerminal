@@ -1,6 +1,5 @@
-using System;
+﻿using System;
 using System.Text.Json.Serialization;
-using CommunityToolkit.Mvvm.ComponentModel;
 using JxTerminal.Services;
 using TinyDb.Attributes;
 
@@ -23,7 +22,7 @@ public enum PingLevel
     Timeout
 }
 
-public class SavedConnection : ObservableObject
+public class SavedConnection : ReactiveModel
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "New Connection";
@@ -143,45 +142,22 @@ public class SavedConnection : ObservableObject
     [JsonIgnore]
     public bool HasAuthBadge => Type == ConnectionType.Ssh;
 
-    [JsonIgnore]
-    public Material.Icons.MaterialIconKind AuthBadgeIcon => AuthenticationType switch
-    {
-        SshAuthenticationType.Key => Material.Icons.MaterialIconKind.KeyVariant,
-        SshAuthenticationType.Ask => Material.Icons.MaterialIconKind.HelpCircleOutline,
-        _ => Material.Icons.MaterialIconKind.LockOutline
-    };
-
     private PingStatus _pingStatus = PingStatus.None;
     [JsonIgnore]
+    [BsonIgnore]
     public PingStatus PingStatus
     {
-        get => _pingStatus;
-        set
-        {
-            if (SetProperty(ref _pingStatus, value))
-            {
-                OnPropertyChanged(nameof(PingDisplay));
-                OnPropertyChanged(nameof(PingLevel));
-                OnPropertyChanged(nameof(HasPing));
-                OnPropertyChanged(nameof(IsPinging));
-            }
-        }
+        get { Track(); return _pingStatus; }
+        set => Set(ref _pingStatus, value);
     }
 
     private int? _pingMs;
     [JsonIgnore]
+    [BsonIgnore]
     public int? PingMs
     {
-        get => _pingMs;
-        set
-        {
-            if (SetProperty(ref _pingMs, value))
-            {
-                OnPropertyChanged(nameof(PingDisplay));
-                OnPropertyChanged(nameof(PingLevel));
-                OnPropertyChanged(nameof(HasPing));
-            }
-        }
+        get { Track(); return _pingMs; }
+        set => Set(ref _pingMs, value);
     }
 
     [JsonIgnore]
@@ -238,15 +214,6 @@ public class SavedConnection : ObservableObject
         ConnectionType.Telnet => "Telnet",
         ConnectionType.Serial => "Serial",
         _ => "Local"
-    };
-
-    [JsonIgnore]
-    public Material.Icons.MaterialIconKind IconKind => Type switch
-    {
-        ConnectionType.Ssh => Material.Icons.MaterialIconKind.Console,
-        ConnectionType.Telnet => Material.Icons.MaterialIconKind.Lan,
-        ConnectionType.Serial => Material.Icons.MaterialIconKind.SerialPort,
-        _ => Material.Icons.MaterialIconKind.Laptop
     };
 
     // Short forms used in the classic "9600 8N1" notation.
