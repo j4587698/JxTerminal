@@ -1,0 +1,30 @@
+@* Disk throughput / IOPS tiles and the root mount usage. *@
+@{
+    var s = Monitor.Data;
+}
+<div class="flex flex-col gap-3">
+    <div class="flex gap-2.5">
+        <StatTile Label="@L["ReadSpeed"]" Value="@s.DiskReadSpeed" ValueClass="text-success" />
+        <StatTile Label="@L["WriteSpeed"]" Value="@s.DiskWriteSpeed" ValueClass="text-accent" />
+    </div>
+    <div class="flex gap-2.5">
+        <StatTile Label="@L["ReadIOPS"]" Value="@s.DiskReadIops.ToString()" />
+        <StatTile Label="@L["WriteIOPS"]" Value="@s.DiskWriteIops.ToString()" />
+    </div>
+
+    <MonitorCard>
+        <div class="flex min-w-0 items-center gap-2">
+            <Icon Document="@ArcIcons.Database" Size="16px" Class="text-warning" />
+            <text class="min-w-0 flex-1 truncate text-sm font-bold">@s.DiskPath</text>
+            <text class="shrink-0 text-base font-bold text-warning">@($"{s.DiskUsage:0.0}%")</text>
+        </div>
+        <Progress Value="@s.DiskUsage" Tone="ProgressTone.Warning" Size="ControlSize.Small" />
+        <StatItem Label="@L["UsedCapacityTotalCapacity"]" Value="@SystemMonitor.FormatGb(s.DiskUsedBytes, s.DiskTotal)" />
+    </MonitorCard>
+</div>
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+}

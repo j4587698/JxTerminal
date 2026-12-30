@@ -16,9 +16,4 @@
   <ItemGroup>
     <ProjectReference Include="..\..\JxTerminal.csproj" />
   </ItemGroup>
-
-  <!-- SFTP tests are re-enabled together with the AwAUI SFTP panel (migration phase 3). -->
-  <ItemGroup>
-    <Compile Remove="SftpTransferIntegrationTests.cs" />
-  </ItemGroup>
 </Project>

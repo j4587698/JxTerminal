@@ -1,0 +1,45 @@
+@* NVIDIA GPU utilization, power, temperature and video memory. *@
+@{
+    var s = Monitor.Data;
+}
+@if (!s.GpuDetected)
+{
+    <div class="flex flex-col items-center rounded-panel border border-border bg-surface px-4 py-8">
+        <EmptyState Icon="@ArcIcons.Gauge"
+                    Title="@L["NoNvidiaGpu"]"
+                    Description="@L["InstallNvidiaDriver"]" />
+    </div>
+}
+else
+{
+    <MonitorCard>
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-danger-subtle text-danger">
+                <Icon Document="@ArcIcons.Gauge" Size="18px" />
+            </div>
+            <text class="min-w-0 flex-1 text-sm font-bold" title="@s.GpuModel">@s.GpuModel</text>
+        </div>
+        <div class="flex items-end gap-2">
+            <text class="text-3xl font-bold text-danger">@($"{s.GpuUsage:0.0}%")</text>
+            <text class="mb-1 text-xs text-muted">@L["Utilization"]</text>
+            <div class="flex-1"></div>
+            <Badge Variant="BadgeVariant.Warning">@($"{s.GpuPower:0} W")</Badge>
+            <Badge Variant="BadgeVariant.Danger">@($"{s.GpuTemp:0}°C")</Badge>
+        </div>
+        <Progress Value="@s.GpuUsage" Tone="ProgressTone.Danger" Size="ControlSize.Small" />
+        <div class="flex flex-col gap-1.5 rounded-control bg-surface-raised px-3 py-2.5">
+            <StatItem Label="@L["VideoMemory"]" Value="@($"{s.GpuMemoryUsed:0.0} / {s.GpuMemoryTotal:0.0} GB")" />
+            <Progress Value="@SystemMonitor.Percent(s.GpuMemoryUsed, s.GpuMemoryTotal)" Tone="ProgressTone.Danger" Size="ControlSize.Small" />
+            @if (s.GpuFanSpeed > 0)
+            {
+                <StatItem Label="@L["FanSpeed"]" Value="@($"{s.GpuFanSpeed}%")" />
+            }
+        </div>
+    </MonitorCard>
+}
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+}

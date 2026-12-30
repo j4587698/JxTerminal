@@ -48,12 +48,32 @@ else
                         <Icon Document="@ArcIcons.Search" Size="16px" />
                     </Button>
                 </Tooltip>
+                <Tooltip Content="@L["AiAssistantTooltip"]">
+                    <Button Variant="@(selected.IsAiVisible ? ButtonVariant.Secondary : ButtonVariant.Ghost)" Size="ControlSize.Small" @onclick="() => selected.ToggleAi()">
+                        <Icon Document="@ArcIcons.Sparkles" Size="16px" />
+                    </Button>
+                </Tooltip>
+                <Tooltip Content="@L["ToggleDetailTooltip"]">
+                    <Button Variant="@(selected.IsSidebarVisible ? ButtonVariant.Secondary : ButtonVariant.Ghost)" Size="ControlSize.Small" @onclick="() => selected.ToggleSidebar()">
+                        <Icon Document="@ArcIcons.PanelRight" Size="16px" />
+                    </Button>
+                </Tooltip>
             }
         </div>
 
         @if (selected != null)
         {
-            <TerminalPane @key="selected.Id" Tab="@selected" Store="@Store" />
+            <div class="flex min-h-0 flex-1">
+                <TerminalPane @key="selected.Id" Tab="@selected" Store="@Store" />
+                @if (selected.IsAiVisible)
+                {
+                    <AiAssistantPanel @key="selected.Id" Tab="@selected" Store="@Store" />
+                }
+                @if (selected.IsSidebarVisible)
+                {
+                    <TerminalSidebar @key="selected.Id" Tab="@selected" Store="@Store" />
+                }
+            </div>
         }
     </div>
 }

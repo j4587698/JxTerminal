@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using AwAUI.Localization;
 using AwAUI.UI;
 
 namespace JxTerminal.Services
@@ -55,8 +56,31 @@ namespace JxTerminal.Services
         {
             _cultureCode = cultureCode;
             LoadResources(cultureCode);
+            SyncArcCulture(cultureCode);
             _version.Update(v => unchecked(v + 1));
             LanguageChanged?.Invoke();
+        }
+
+        private static bool _arcCatalogsRegistered;
+
+        /// <summary>
+        /// Arc components resolve their built-in strings (chat day separators, composer and menu labels, empty
+        /// states, ...) from AwAUI's default <see cref="LocalizationManager"/>; keep it on the app language.
+        /// Assemblies are listed explicitly so the catalogs survive trimming / NativeAOT.
+        /// </summary>
+        private static void SyncArcCulture(string cultureCode)
+        {
+            var manager = LocalizationManager.Default;
+            if (!_arcCatalogsRegistered)
+            {
+                _arcCatalogsRegistered = true;
+                AwA.Arc.ArcLocalization.AddArcLocalization(
+                    manager,
+                    typeof(AwA.Arc.ContextMenu).Assembly,
+                    typeof(AwA.Arc.ChatThread).Assembly,
+                    typeof(AwA.Arc.Sparkline).Assembly);
+            }
+            AwA.Arc.ArcLocalization.SetArcCulture(manager, cultureCode);
         }
 
         public string CultureCode

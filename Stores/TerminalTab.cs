@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,6 +30,8 @@ public sealed class TerminalTab : IDisposable
     private readonly State<string> _searchText = new("");
     private readonly State<string> _searchSummary = new("");
     private readonly State<string> _currentWorkingDirectory = new("");
+    private readonly State<bool> _isSidebarVisible = new(false);
+    private readonly State<bool> _isAiVisible = new(false);
 
     // Session data arrives on background threads (SSH.NET receive loop, PTY reader, serial port
     // thread). The VT backend is UI-thread only, so chunks are queued here and applied on the UI
@@ -71,6 +74,24 @@ public sealed class TerminalTab : IDisposable
         Modes.CurrentDirectoryChanged += OnTerminalDirectoryChanged;
         Settings.Changed += OnSettingsChanged;
 
+        if (session is SshSession sshSession)
+        {
+            Sftp = new SftpBrowser(
+                sshSession,
+                settings: settings,
+                openInTerminal: OpenPathInTerminal,
+                getTerminalCwd: GetTerminalCwdAsync);
+            Monitor = new SystemMonitor(sshSession);
+            Monitor.SftpTabSelected += () => _ = Sftp.SyncWithTerminalAsync();
+        }
+
+        Ai = new AiAssistant(
+            settings,
+            ReadTerminalTextAsync,
+            SendInput,
+            (title, message) => Services.Dialog.DialogService.Instance.ShowConfirmAsync(title, message),
+            DescribeSession());
+
         if (Session.IsConnected)
         {
             OnConnected();
@@ -92,14 +113,68 @@ public sealed class TerminalTab : IDisposable
 
     public bool IsSshSession => Session is SshSession;
 
+    /// <summary>SFTP browser of an SSH tab (null for other transports).</summary>
+    public SftpBrowser? Sftp { get; }
+
+    /// <summary>Remote system monitor of an SSH tab (null for other transports).</summary>
+    public SystemMonitor? Monitor { get; }
+
+    public AiAssistant Ai { get; }
+
     public string Title { get => _title.Value; set => _title.Value = value; }
     public bool IsConnected { get => _isConnected.Value; private set => _isConnected.Value = value; }
     public bool IsConnecting { get => _isConnecting.Value; private set => _isConnecting.Value = value; }
     public string StatusMessage { get => _statusMessage.Value; private set => _statusMessage.Value = value; }
     public bool ShowOverlay { get => _showOverlay.Value; set => _showOverlay.Value = value; }
     public bool HasUnseenOutput { get => _hasUnseenOutput.Value; set => _hasUnseenOutput.Value = value; }
-    public bool IsActiveTab { get => _isActiveTab.Value; set => _isActiveTab.Value = value; }
+
+    public bool IsActiveTab
+    {
+        get => _isActiveTab.Value;
+        set
+        {
+            _isActiveTab.Value = value;
+            UpdateMonitorPolling();
+        }
+    }
+
     public string CurrentWorkingDirectory { get => _currentWorkingDirectory.Value; private set => _currentWorkingDirectory.Value = value; }
+
+    // ---------------- Side panels ----------------
+
+    /// <summary>System monitor / SFTP sidebar (Ctrl+Shift+M); exclusive with the AI panel.</summary>
+    public bool IsSidebarVisible
+    {
+        get => _isSidebarVisible.Value;
+        set
+        {
+            _isSidebarVisible.Value = value;
+            if (value) _isAiVisible.Value = false;
+            UpdateMonitorPolling();
+        }
+    }
+
+    /// <summary>AI assistant panel (Ctrl+Shift+I); exclusive with the sidebar.</summary>
+    public bool IsAiVisible
+    {
+        get => _isAiVisible.Value;
+        set
+        {
+            _isAiVisible.Value = value;
+            if (value) _isSidebarVisible.Value = false;
+            UpdateMonitorPolling();
+        }
+    }
+
+    public void ToggleSidebar() => IsSidebarVisible = !_isSidebarVisible.Peek();
+
+    public void ToggleAi() => IsAiVisible = !_isAiVisible.Peek();
+
+    /// <summary>The monitor samples the remote host only while its sidebar is on screen.</summary>
+    private void UpdateMonitorPolling()
+    {
+        if (Monitor != null) Monitor.IsPollingActive = _isSidebarVisible.Peek() && _isActiveTab.Peek() && !_disposed;
+    }
 
     /// <summary>Tab status for the dot indicator: connecting, connected or disconnected.</summary>
     public string StatusDot => IsConnecting ? "away" : IsConnected ? "online" : "offline";
@@ -344,6 +419,14 @@ public sealed class TerminalTab : IDisposable
     {
         if (string.IsNullOrWhiteSpace(newDir)) return;
         CurrentWorkingDirectory = newDir;
+        Sftp?.SetCurrentPathFromTerminal(newDir);
+    }
+
+    /// <summary>The shell's directory as reported by OSC 7, otherwise probed over SSH.</summary>
+    private async Task<string?> GetTerminalCwdAsync()
+    {
+        var known = _currentWorkingDirectory.Peek();
+        return !string.IsNullOrWhiteSpace(known) ? known : await ProbeCurrentWorkingDirectoryAsync();
     }
 
     /// <summary>
@@ -390,24 +473,38 @@ public sealed class TerminalTab : IDisposable
 
     /// <summary>
     /// Reads terminal text (for the AI read_terminal tool): <paramref name="lines"/> &gt; 0 reads that
-    /// many trailing lines of the visible screen, 0 reads the whole visible screen.
+    /// many trailing lines including scrollback, 0 reads the visible screen.
     /// </summary>
     public Task<string> ReadTerminalTextAsync(int lines) => UiThread.InvokeAsync(() => ReadTerminalText(lines));
 
     public string ReadTerminalText(int lines)
     {
         var frame = Backend.CaptureFrame();
-        int end = frame.Rows.Length;
-        int start = lines > 0 ? Math.Max(0, end - lines) : 0;
+        string text;
 
-        var sb = new StringBuilder();
-        for (int i = start; i < end; i++)
+        // Scrollback is only reachable through a selection; never disturb one the user made.
+        if (lines > 0 && string.IsNullOrEmpty(Backend.GetSelectedText()))
         {
-            sb.AppendLine(frame.Rows[i].GetPlainText().TrimEnd());
+            var scrollbar = frame.Scrollbar;
+            var firstRow = Math.Max(0, scrollbar.TotalRows - Backend.Rows - lines);
+            var start = new ViewportPoint(0, (int)(firstRow - scrollbar.Offset));
+            var end = new ViewportPoint(Backend.Columns - 1, (int)(scrollbar.TotalRows - 1 - scrollbar.Offset));
+            Backend.Select(SelectionRequest.Range(start, end));
+            text = Backend.GetSelectedText();
+            Backend.ClearSelection();
+        }
+        else
+        {
+            var sb = new StringBuilder();
+            foreach (var row in frame.Rows) sb.Append(row.GetPlainText()).Append('\n');
+            text = sb.ToString();
         }
 
-        // Drop trailing blank lines so the model sees only meaningful output.
-        return sb.ToString().TrimEnd();
+        // Drop trailing blank lines (below the prompt) so the model sees only meaningful output.
+        var all = text.Replace("\r\n", "\n").Split('\n').Select(l => l.TrimEnd()).ToList();
+        while (all.Count > 0 && all[^1].Length == 0) all.RemoveAt(all.Count - 1);
+        if (lines > 0 && all.Count > lines) all = all.GetRange(all.Count - lines, lines);
+        return string.Join("\n", all);
     }
 
     // ---------------- Connection lifecycle ----------------
@@ -477,6 +574,7 @@ public sealed class TerminalTab : IDisposable
             IsConnecting = false;
             ShowOverlay = false;
             StatusMessage = LocalizationService.Instance["StatusConnected"];
+            if (Sftp != null) _ = Sftp.RefreshAsync();
         });
     }
 
@@ -559,6 +657,10 @@ public sealed class TerminalTab : IDisposable
         Session.ErrorOccurred -= OnError;
         Session.DataReceived -= OnDataReceived;
         Modes.CurrentDirectoryChanged -= OnTerminalDirectoryChanged;
+
+        Ai.Stop();
+        Sftp?.Dispose();
+        Monitor?.Dispose();
 
         try
         {

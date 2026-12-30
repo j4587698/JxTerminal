@@ -45,6 +45,7 @@ public sealed class AppStore
         Snippets = new SnippetStore(DialogService.Instance, () => Settings.HistoryRetentionLimit, SendToActiveTerminal);
         Keys = new KeyManagerStore(Services.KeyStore.KeyStoreService.Instance, DialogService.Instance, Toasts);
         SettingsPage = new SettingsStore(() => Settings, ApplyVisualPreferences, new SyncStore(DialogService.Instance));
+        Transfers = new TransferStore();
     }
 
     /// <summary>
@@ -69,6 +70,7 @@ public sealed class AppStore
     public SnippetStore Snippets { get; }
     public KeyManagerStore Keys { get; }
     public SettingsStore SettingsPage { get; }
+    public TransferStore Transfers { get; }
     public ToastStore Toasts { get; } = new();
 
     public string CurrentPage
@@ -87,6 +89,13 @@ public sealed class AppStore
             _ = SettingsPage.Sync.InitializeAsync();
             SettingsPage.PrefetchFonts();
         }
+    }
+
+    /// <summary>Opens the settings page on a specific section (e.g. the AI assistant settings).</summary>
+    public void OpenSettings(string tab)
+    {
+        SettingsPage.Tab = tab;
+        Navigate(Pages.Settings);
     }
 
     /// <summary>Ctrl+K: jump to the host list and focus its search field.</summary>
@@ -375,6 +384,12 @@ public sealed class AppStore
                     return true;
                 case PhysicalKey.KeyF:
                     Terminals.SelectedTab?.ToggleSearch();
+                    return true;
+                case PhysicalKey.KeyI when CurrentPage == Pages.Terminal && Terminals.SelectedTab is { } aiTab:
+                    aiTab.ToggleAi();
+                    return true;
+                case PhysicalKey.KeyM when CurrentPage == Pages.Terminal && Terminals.SelectedTab is { } sidebarTab:
+                    sidebarTab.ToggleSidebar();
                     return true;
                 case PhysicalKey.Tab:
                     Terminals.PreviousTab();

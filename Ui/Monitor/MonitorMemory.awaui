@@ -1,0 +1,38 @@
+@* Memory usage breakdown and swap. *@
+@{
+    var m = Monitor;
+    var s = m.Data;
+}
+<div class="flex flex-col gap-3">
+    <MonitorCard Title="@L["MemoryTitle"]" Icon="@ArcIcons.Layers3" IconClass="text-danger">
+        <div class="flex items-end gap-2">
+            <text class="text-3xl font-bold text-danger">@($"{s.RamUsage:0.0}%")</text>
+            <text class="mb-1 text-xs text-muted">@L["Utilization"]</text>
+            <div class="flex-1"></div>
+            <text class="mb-1 text-sm font-semibold">@SystemMonitor.FormatGb(s.MemUsed, s.MemTotal)</text>
+        </div>
+        <Progress Value="@s.RamUsage" Tone="ProgressTone.Danger" Size="ControlSize.Small" />
+        <Sparkline Values="@m.MemoryHistory" Width="0" Height="44" Tone="ChartTone.Danger"
+                   YMinimum="0" YMaximum="100" IsInteractive="false" ShowEndDot="false" ShowBaseline="false" />
+        <div class="flex flex-col gap-2 rounded-control bg-surface-raised px-3 py-2.5">
+            <div class="flex gap-4">
+                <StatItem Label="@L["UsedMemory"]" Value="@($"{s.MemUsed:0.0} GB")" />
+                <StatItem Label="@L["AvailableMemory"]" Value="@($"{s.MemFree:0.0} GB")" />
+            </div>
+            <div class="flex gap-4">
+                <StatItem Label="@L["Cache"]" Value="@($"{s.MemCached:0.0} GB")" />
+                <StatItem Label="@L["BufferMemory"]" Value="@($"{s.MemBuffers:0.0} GB")" />
+            </div>
+        </div>
+    </MonitorCard>
+
+    <MonitorCard Title="@L["SwapPartition"]" Icon="@ArcIcons.ArrowDownUp" Badge="@SystemMonitor.FormatGb(s.SwapUsed, s.SwapTotal)">
+        <Progress Value="@SystemMonitor.Percent(s.SwapUsed, s.SwapTotal)" Tone="ProgressTone.Accent" Size="ControlSize.Small" />
+    </MonitorCard>
+</div>
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+}

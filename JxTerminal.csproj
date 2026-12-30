@@ -25,17 +25,6 @@
     <None Remove="tests\**" />
   </ItemGroup>
 
-  <!--
-    Legacy Avalonia view models / views that are not ported yet (settings, snippets, keys, sync,
-    SFTP, system monitor, transfer center, AI assistant). They stay on disk as the reference for
-    the next migration phases and are excluded from the build until their .awaui replacement lands.
-  -->
-  <ItemGroup>
-    <Compile Remove="ViewModels\**" />
-    <Compile Remove="Views\**" />
-    <None Remove="Views\**" />
-  </ItemGroup>
-
   <ItemGroup>
     <EmbeddedResource Include="Assets\Localization\*.json" LogicalName="JxTerminal.Localization.%(Filename).json" />
     <EmbeddedResource Include="Assets\jxterminal.png" LogicalName="JxTerminal.Assets.jxterminal.png" />
@@ -50,6 +39,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="AwAUI.Arc.Chat" Version="0.3.11" />
     <PackageReference Include="AwAUI.Desktop.App" Version="0.3.32" />
     <PackageReference Include="AwAUI.Markup" Version="0.3.32" />
     <PackageReference Include="AwAUI.Tailwind" Version="0.3.32" />

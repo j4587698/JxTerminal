@@ -1,0 +1,71 @@
+@* Processor details and the top processes table (kill / copy via context menu). *@
+@{
+    var m = Monitor;
+    var s = m.Data;
+}
+<div class="flex flex-col gap-3">
+    <MonitorCard>
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-warning-subtle text-warning">
+                <Icon Document="@ArcIcons.Cpu" Size="18px" />
+            </div>
+            <text class="min-w-0 flex-1 text-sm font-bold" title="@m.CpuModel">@m.CpuModel</text>
+        </div>
+        <div class="flex items-end gap-2">
+            <text class="text-3xl font-bold text-warning">@($"{s.CpuUsage:0.0}%")</text>
+            <text class="mb-1 text-xs text-muted">@L["Utilization"]</text>
+            <div class="flex-1"></div>
+            @if (s.CpuTemp > 0)
+            {
+                <Badge Variant="BadgeVariant.Warning">@($"{s.CpuTemp:0.0}°C")</Badge>
+            }
+        </div>
+        <Progress Value="@s.CpuUsage" Tone="ProgressTone.Warning" Size="ControlSize.Small" />
+        <Sparkline Values="@m.CpuHistory" Width="0" Height="44" Tone="ChartTone.Warning"
+                   YMinimum="0" YMaximum="100" IsInteractive="false" ShowEndDot="false" ShowBaseline="false" />
+        <div class="flex flex-col gap-2 rounded-control bg-surface-raised px-3 py-2.5">
+            <div class="flex gap-4">
+                <StatItem Label="@L["CoreCount"]" Value="@m.CpuCoreCount.ToString()" />
+                <StatItem Label="@L["ThreadCount"]" Value="@m.CpuThreadCount.ToString()" />
+            </div>
+            <StatItem Label="@L["LoadAverage"]" Value="@($"{s.Load1:0.00} / {s.Load5:0.00} / {s.Load15:0.00}")" />
+        </div>
+    </MonitorCard>
+
+    <MonitorCard Title="@L["TopProcesses"]" Icon="@ArcIcons.ListOrdered">
+        <div class="flex items-center gap-2 rounded-control bg-surface-raised px-2 py-1.5">
+            <text class="w-14 shrink-0 text-xs font-bold text-muted">PID</text>
+            <text class="min-w-0 flex-1 text-xs font-bold text-muted">@L["Name"]</text>
+            <text class="w-14 shrink-0 text-right text-xs font-bold text-muted">CPU%</text>
+            <text class="w-14 shrink-0 text-right text-xs font-bold text-muted">MEM%</text>
+        </div>
+        <div class="flex flex-col">
+            @foreach (var process in s.TopProcesses)
+            {
+                <ContextMenu @key="process.Pid" Items="@ProcessMenu(process)">
+                    <div class="flex items-center gap-2 rounded-control px-2 py-1 hover:bg-surface-muted">
+                        <text class="w-14 shrink-0 text-xs text-muted">@process.Pid</text>
+                        <text class="min-w-0 flex-1 truncate text-xs" title="@process.Name">@process.Name</text>
+                        <text class="w-14 shrink-0 text-right text-xs font-semibold text-warning">@process.DisplayCpu</text>
+                        <text class="w-14 shrink-0 text-right text-xs font-semibold text-danger">@process.DisplayMem</text>
+                    </div>
+                </ContextMenu>
+            }
+        </div>
+    </MonitorCard>
+</div>
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    IReadOnlyList<ArcMenuItem> ProcessMenu(ProcessInfo process) =>
+    [
+        new ArcMenuItem("kill", L["KillProcess"], Icon: ArcIcons.CircleX, OnClick: () => _ = Monitor.KillProcessAsync(process)),
+        new ArcMenuItem("force-kill", L["ForceKillProcess"], Icon: ArcIcons.Ban, Danger: true, OnClick: () => _ = Monitor.ForceKillProcessAsync(process)),
+        ArcMenuItem.Separator(),
+        new ArcMenuItem("copy-pid", L["CopyPid"], Icon: ArcIcons.Hash, OnClick: () => _ = SystemMonitor.CopyTextAsync(process.Pid.ToString())),
+        new ArcMenuItem("copy-name", L["CopyProcessName"], Icon: ArcIcons.Copy, OnClick: () => _ = SystemMonitor.CopyTextAsync(process.Name)),
+    ];
+}

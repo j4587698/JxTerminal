@@ -1,0 +1,105 @@
+@* AI assistant panel of a terminal tab: Arc ChatThread transcript plus a separate composer that is disabled
+   while a request (including its tool rounds) is running. *@
+@{
+    var ai = Tab.Ai;
+    var busy = ai.IsBusy;
+    var configured = ai.IsAiConfigured;
+}
+<div class="flex h-full min-h-0 w-[380px] shrink-0 flex-col border-l border-border bg-surface">
+    <div class="flex shrink-0 items-center gap-1 border-b border-border px-3 py-1.5">
+        <Icon Document="@ArcIcons.Sparkles" Size="16px" Class="text-accent" />
+        <text class="ml-1 text-sm font-semibold">@L["AiAssistant"]</text>
+        <div class="flex-1"></div>
+        <Tooltip Content="@L["AiAnalyzeScreen"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" Disabled="@(busy || !configured)" @onclick="() => _ = ai.AnalyzeScreenAsync()">
+                <Icon Document="@ArcIcons.Zap" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["AiCopyReply"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="CopyLastReply">
+                <Icon Document="@ArcIcons.Copy" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["AiClearChat"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" Disabled="@busy" @onclick="() => ai.Clear()">
+                <Icon Document="@ArcIcons.Eraser" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["AiOpenSettings"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Store.OpenSettings(SettingsStore.AiTab)">
+                <Icon Document="@ArcIcons.Settings" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["Close"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.IsAiVisible = false">
+                <Icon Document="@ArcIcons.X" Size="15px" />
+            </Button>
+        </Tooltip>
+    </div>
+
+    @if (!configured)
+    {
+        <div class="m-3 flex flex-col gap-2 rounded-control border border-warning/30 bg-warning-subtle px-3 py-2.5">
+            <div class="flex items-center gap-2 text-warning">
+                <Icon Document="@ArcIcons.CircleAlert" Size="15px" />
+                <text class="text-sm font-semibold">@L["AiNotConfigured"]</text>
+            </div>
+            <div class="flex">
+                <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => Store.OpenSettings(SettingsStore.AiTab)">
+                    @L["AiOpenSettings"]
+                </Button>
+            </div>
+        </div>
+    }
+
+    @* Messages is observable: ChatThread follows additions itself, so this component never reads it. *@
+    <ChatThread Messages="@ai.Messages"
+                Participants="@AiAssistant.Participants"
+                CurrentUserId="@AiAssistant.UserId"
+                TypingParticipantIds="@(busy ? AssistantTyping : null)"
+                Reactions="@NoReactions"
+                IsComposerVisible="false"
+                IsAttachmentEnabled="false"
+                Label="@L["AiAssistant"]"
+                Class="min-h-0 flex-1" />
+
+    <div class="flex shrink-0 flex-col gap-2 border-t border-border p-3">
+        @if (busy)
+        {
+            <div class="flex items-center gap-2">
+                <Progress Indeterminate="true" Size="ControlSize.Small" Class="flex-1" />
+                <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => ai.Stop()">
+                    <Icon Document="@ArcIcons.Square" Size="12px" />
+                    @L["AiStop"]
+                </Button>
+            </div>
+        }
+        <ChatComposer IsEnabled="@(!busy && configured)"
+                      IsAttachmentEnabled="false"
+                      Placeholder="@L["AiInputPlaceholder"]"
+                      OnSent="OnSent" />
+    </div>
+</div>
+
+@code {
+    public TerminalTab Tab { get; set; } = null!;
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static readonly IReadOnlyList<string> NoReactions = [];
+    static readonly IEnumerable<string> AssistantTyping = [AiAssistant.AssistantId];
+
+    void OnSent(ChatSendEventArgs e)
+    {
+        var text = e.Draft.Text;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        e.Handled = true;
+        _ = Tab.Ai.SendAsync(text);
+    }
+
+    void CopyLastReply()
+    {
+        if (Tab.Ai.LastReply is { } reply) _ = ClipboardService.SetTextAsync(reply);
+    }
+}

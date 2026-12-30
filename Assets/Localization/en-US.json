@@ -516,5 +516,13 @@
     "SyncServerChangeTip": "Switching servers will sign out current account and connect to the new server",
     "Cancel": "Cancel",
     "Custom": "Custom",
-    "Session": "Session"
+    "Session": "Session",
+    "Queued": "Queued",
+    "Canceled": "Canceled",
+    "You": "You",
+    "AiToolActivity": "Tools",
+    "AiStopped": "Stopped.",
+    "AiStop": "Stop",
+    "AiCopyReply": "Copy last reply",
+    "FanSpeed": "Fan"
 }

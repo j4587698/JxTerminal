@@ -1,0 +1,65 @@
+@* Transfer center: every SFTP upload / download across sessions with status filters and search. *@
+@{
+    var transfers = Store.Transfers;
+    var all = transfers.All;
+    var visible = transfers.FilteredTransfers;
+}
+<div class="flex h-full min-h-0 w-full flex-col">
+    <div class="flex items-center gap-2 border-b border-border px-5 py-3">
+        <div class="mr-2 flex flex-col">
+            <text class="text-lg font-semibold">@L["Transfer"]</text>
+            <text class="text-xs text-muted">@L["TransferCenterSubtitle"]</text>
+        </div>
+        <SegmentedControl Size="ControlSize.Small"
+                          Options="@FilterOptions"
+                          Value="@transfers.Filter"
+                          ValueChanged="v => transfers.Filter = v" />
+        <div class="flex-1"></div>
+        <div class="w-60">
+            <Input Value="@transfers.SearchText"
+                   ValueChanged="v => transfers.SearchText = v"
+                   Placeholder="@L["Search"]"
+                   Size="ControlSize.Small" />
+        </div>
+        <Button Variant="ButtonVariant.Secondary"
+                Size="ControlSize.Small"
+                Disabled="@(!transfers.HasFinished)"
+                @onclick="() => transfers.ClearFinished()">
+            <Icon Document="@ArcIcons.Eraser" Size="16px" />
+            @L["ClearCompleted"]
+        </Button>
+    </div>
+
+    @if (all.Count == 0)
+    {
+        <div class="flex min-h-0 flex-1 items-center justify-center">
+            <EmptyState Icon="@ArcIcons.ArrowDownUp"
+                        Title="@L["NoTransfersFound"]"
+                        Description="@L["NoTransfersHint"]" />
+        </div>
+    }
+    else if (visible.Count == 0)
+    {
+        <div class="flex min-h-0 flex-1 items-center justify-center">
+            <EmptyState Icon="@ArcIcons.Search" Title="@L["NoMatches"]" />
+        </div>
+    }
+    else
+    {
+        <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-4">
+            @foreach (var item in visible)
+            {
+                <TransferRow @key="item.Id" Item="@item" Store="@transfers" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static IReadOnlyList<SegmentedOption> FilterOptions =>
+        TransferStore.Filters.Select(f => new SegmentedOption(f, L[f])).ToArray();
+}

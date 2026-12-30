@@ -18,6 +18,12 @@
                         <text class="text-[10px] font-semibold">@Store.Terminals.Tabs.Count</text>
                     </div>
                 }
+                @if (item.Key == Pages.Transfer && Store.Transfers.ActiveCount is > 0 and var activeTransfers)
+                {
+                    <div class="nav-count">
+                        <text class="text-[10px] font-semibold">@activeTransfers</text>
+                    </div>
+                }
             </div>
         }
     </div>
@@ -30,6 +36,9 @@
                 break;
             case Pages.Terminal:
                 <TerminalPage Store="@Store" />
+                break;
+            case Pages.Transfer:
+                <TransferCenterPage Store="@Store" />
                 break;
             case Pages.Snippets:
                 <SnippetsPage Store="@Store" />

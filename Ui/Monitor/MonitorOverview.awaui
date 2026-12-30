@@ -1,0 +1,69 @@
+@* Monitor overview: host identity, CPU / memory / disk meters and live network traffic. *@
+@{
+    var m = Monitor;
+    var s = m.Data;
+}
+<div class="flex flex-col gap-3">
+    <MonitorCard>
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-accent">
+                <Icon Document="@ArcIcons.Server" Size="18px" />
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <text class="truncate text-sm font-bold" title="@m.Hostname">@m.Hostname</text>
+                <text class="truncate text-xs text-secondary" title="@m.SystemInfo">@m.SystemInfo</text>
+                <div class="flex items-center gap-1 text-muted">
+                    <Icon Document="@ArcIcons.Clock" Size="11px" />
+                    <text class="text-xs">@m.UptimeDisplay</text>
+                </div>
+            </div>
+            <Badge Variant="BadgeVariant.Success" ShowDot="true">@L["Online"]</Badge>
+        </div>
+    </MonitorCard>
+
+    <MonitorCard>
+        <MetricMeter Icon="@ArcIcons.Cpu"
+                     Title="@L["CpuUsageTitle"]"
+                     Subtitle="@m.CpuCoreCountDisplay"
+                     Value="@s.CpuUsage"
+                     Tone="ProgressTone.Warning"
+                     Footer="@m.LoadDisplay"
+                     FooterRight="@(s.CpuTemp > 0 ? $"{s.CpuTemp:0.0}°C" : null)" />
+        <Sparkline Values="@m.CpuHistory" Width="0" Height="32" Tone="ChartTone.Warning"
+                   YMinimum="0" YMaximum="100" IsInteractive="false" ShowEndDot="false" ShowBaseline="false" />
+        <div class="h-px bg-border"></div>
+        <MetricMeter Icon="@ArcIcons.Layers3"
+                     Title="@L["Memory"]"
+                     Subtitle="@SystemMonitor.FormatGb(s.MemUsed, s.MemTotal)"
+                     Value="@s.RamUsage"
+                     Tone="ProgressTone.Danger"
+                     Footer="@m.MemFreeCachedDisplay" />
+        <Sparkline Values="@m.MemoryHistory" Width="0" Height="32" Tone="ChartTone.Danger"
+                   YMinimum="0" YMaximum="100" IsInteractive="false" ShowEndDot="false" ShowBaseline="false" />
+        <div class="h-px bg-border"></div>
+        <MetricMeter Icon="@ArcIcons.Database"
+                     Title="@m.DiskTitle"
+                     Subtitle="@SystemMonitor.FormatGb(s.DiskUsedBytes, s.DiskTotal)"
+                     Value="@s.DiskUsage"
+                     Tone="ProgressTone.Accent" />
+    </MonitorCard>
+
+    <MonitorCard Title="@L["NetworkTitle"]" Icon="@ArcIcons.Globe" Badge="@m.PingStatusDisplay">
+        <div class="flex gap-2.5">
+            <StatTile Label="@L["Download"]" Value="@s.NetworkDown" Caption="@m.NetTotalRecvDisplay"
+                      Icon="@ArcIcons.ArrowDown" ValueClass="text-success" />
+            <StatTile Label="@L["Upload"]" Value="@s.NetworkUp" Caption="@m.NetTotalSentDisplay"
+                      Icon="@ArcIcons.ArrowUp" ValueClass="text-accent" />
+        </div>
+        <div class="flex items-center gap-2">
+            <text class="flex-1 truncate text-xs text-muted">@m.TcpConnectionsDisplay</text>
+            <text class="shrink-0 text-xs text-muted">@m.TotalPacketsDisplay</text>
+        </div>
+    </MonitorCard>
+</div>
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+}
