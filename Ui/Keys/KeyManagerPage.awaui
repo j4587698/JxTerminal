@@ -1,0 +1,161 @@
+@* SSH key manager: key list on the left, details and actions of the selected key on the right. *@
+@{
+    var keys = Store.Keys;
+    var visible = keys.FilteredKeys;
+    var selected = keys.SelectedKey;
+}
+<div class="flex h-full min-h-0 w-full flex-col">
+    <div class="flex items-center gap-2 border-b border-border px-5 py-3">
+        <div class="mr-2 flex flex-col">
+            <text class="text-lg font-semibold">@L["Keys"]</text>
+            <text class="text-xs text-muted">@L["KeyManagerSubtitle"]</text>
+        </div>
+        <div class="flex-1"></div>
+        <div class="w-60">
+            <Input Value="@keys.SearchText"
+                   ValueChanged="v => keys.SearchText = v"
+                   Placeholder="@L["Search"]"
+                   Size="ControlSize.Small" />
+        </div>
+        <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => _ = keys.ImportKeyAsync(Platform)">
+            <Icon Document="@ArcIcons.Download" Size="16px" />
+            @L["ImportKey"]
+        </Button>
+        <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => _ = keys.GenerateRsaKeyAsync()">
+            <Icon Document="@ArcIcons.ShieldCheck" Size="16px" />
+            RSA 4096
+        </Button>
+        <Button Size="ControlSize.Small" @onclick="() => _ = keys.GenerateKeyAsync()">
+            <Icon Document="@ArcIcons.Plus" Size="16px" />
+            @L["GenerateKey"]
+        </Button>
+    </div>
+
+    @if (keys.Keys.Count == 0)
+    {
+        <div class="flex min-h-0 flex-1 items-center justify-center">
+            <EmptyState Icon="@ArcIcons.Key"
+                        Title="@L["NoKeysFound"]"
+                        Description="@L["NoKeysHint"]"
+                        ActionLabel="@L["GenerateKey"]"
+                        OnAction="() => _ = keys.GenerateKeyAsync()" />
+        </div>
+    }
+    else
+    {
+        <div class="flex min-h-0 flex-1 flex-row">
+            <div class="flex w-[300px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-border p-3">
+                @if (visible.Count == 0)
+                {
+                    <div class="flex flex-1 items-center justify-center">
+                        <EmptyState Icon="@ArcIcons.Search" Title="@L["NoMatches"]" />
+                    </div>
+                }
+                @foreach (var key in visible)
+                {
+                    <ContextMenu @key="key.Id" Items="@KeyMenu(keys, key)">
+                        <div class="@KeyRowClass(selected?.Id == key.Id)" @onclick="() => keys.Select(key)">
+                            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-accent">
+                                <Icon Document="@ArcIcons.Key" Size="16px" />
+                            </div>
+                            <div class="flex min-w-0 flex-1 flex-col">
+                                <text class="truncate text-sm font-semibold">@key.Name</text>
+                                <div class="flex items-center gap-2">
+                                    <text class="text-xs text-accent">@key.DisplayType</text>
+                                    <text class="text-xs text-muted">@key.CreatedAt.ToString("yyyy-MM-dd")</text>
+                                </div>
+                            </div>
+                        </div>
+                    </ContextMenu>
+                }
+            </div>
+
+            <div class="min-h-0 min-w-0 flex-1 overflow-y-auto p-6">
+                @if (selected != null)
+                {
+                    <div class="flex max-w-[820px] flex-col gap-6">
+                        <div class="flex items-start gap-4">
+                            <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-panel bg-accent-subtle text-accent">
+                                <Icon Document="@ArcIcons.Key" Size="22px" />
+                            </div>
+                            <div class="flex min-w-0 flex-1 flex-col gap-1">
+                                <text class="truncate text-xl font-semibold">@selected.Name</text>
+                                <div class="flex items-center gap-2">
+                                    <Badge Variant="BadgeVariant.Secondary">@selected.DisplayType</Badge>
+                                    <text class="text-xs text-muted">@selected.CreatedAt.ToString("yyyy-MM-dd HH:mm")</text>
+                                </div>
+                            </div>
+                            <Tooltip Content="@L["Delete"]">
+                                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => _ = keys.DeleteKeyAsync(selected)">
+                                    <Icon Document="@ArcIcons.Trash2" Size="16px" />
+                                </Button>
+                            </Tooltip>
+                        </div>
+
+                        <div class="flex flex-col gap-2">
+                            <div class="flex items-center">
+                                <text class="flex-1 text-sm font-semibold text-secondary">@L["Fingerprint"]</text>
+                                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => _ = keys.CopyFingerprintAsync(selected)">
+                                    <Icon Document="@ArcIcons.Copy" Size="14px" />
+                                    @L["Copy"]
+                                </Button>
+                            </div>
+                            <div class="rounded-control border border-border bg-surface px-3 py-2">
+                                <text class="font-mono text-xs">@selected.Fingerprint</text>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col gap-2">
+                            <div class="flex items-center">
+                                <text class="flex-1 text-sm font-semibold text-secondary">@L["PublicKeyOpenSsh"]</text>
+                                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => _ = keys.CopyPublicKeyAsync(selected)">
+                                    <Icon Document="@ArcIcons.Copy" Size="14px" />
+                                    @L["Copy"]
+                                </Button>
+                            </div>
+                            <Textarea Class="font-mono text-xs" Rows="5" ReadOnly="true" Value="@selected.PublicKeyOpenSsh" />
+                            <text class="text-xs text-muted">@L["PublicKeyHint"]</text>
+                        </div>
+
+                        <div class="flex flex-col gap-2">
+                            <text class="text-sm font-semibold text-secondary">@L["Actions"]</text>
+                            <div class="flex gap-2">
+                                <Button @onclick="() => _ = keys.CopyPublicKeyAsync(selected)">
+                                    <Icon Document="@ArcIcons.Copy" Size="16px" />
+                                    @L["CopyPublicKey"]
+                                </Button>
+                                <Button Variant="ButtonVariant.Secondary" @onclick="() => _ = keys.ExportPrivateKeyAsync(selected, Platform)">
+                                    <Icon Document="@ArcIcons.Upload" Size="16px" />
+                                    @L["ExportPrivateKey"]
+                                </Button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static string KeyRowClass(bool selected)
+    {
+        const string baseClass = "flex cursor-pointer items-center gap-3 rounded-control border px-3 py-2.5 transition-colors";
+        return selected
+            ? baseClass + " border-accent bg-accent-subtle"
+            : baseClass + " border-transparent hover:bg-surface-muted";
+    }
+
+    IReadOnlyList<ArcMenuItem> KeyMenu(KeyManagerStore keys, KeyItem key) =>
+    [
+        new ArcMenuItem("copy-public", L["CopyPublicKey"], Icon: ArcIcons.Copy, OnClick: () => _ = keys.CopyPublicKeyAsync(key)),
+        new ArcMenuItem("copy-fingerprint", L["CopyFingerprint"], Icon: ArcIcons.Fingerprint, OnClick: () => _ = keys.CopyFingerprintAsync(key)),
+        new ArcMenuItem("export", L["ExportPrivateKey"], Icon: ArcIcons.Upload, OnClick: () => _ = keys.ExportPrivateKeyAsync(key, Platform)),
+        ArcMenuItem.Separator(),
+        new ArcMenuItem("delete", L["Delete"], Icon: ArcIcons.Trash2, Danger: true, OnClick: () => _ = keys.DeleteKeyAsync(key)),
+    ];
+}

@@ -1,0 +1,50 @@
+@* General settings: language, theme and accent color. *@
+<SettingsSection Title="@L["Appearance"]" Icon="@ArcIcons.Palette">
+    <SettingRow Title="@L["Language"]" Description="@L["LanguageDesc"]">
+        <Select Class="w-full"
+                Options="@UiOptions.Choices(SettingsStore.Languages)"
+                Value="@Page.Language"
+                ValueChanged="v => Page.Language = v" />
+    </SettingRow>
+    <SettingRow Title="@L["Theme"]" Description="@L["ThemeDesc"]">
+        <SegmentedControl Options="@ThemeOptions"
+                          Value="@Page.ThemeMode"
+                          ValueChanged="v => Page.ThemeMode = v"
+                          FullWidth="true" />
+    </SettingRow>
+    <SettingRow Title="@L["PrimaryColor"]" Description="@L["PrimaryColorDesc"]">
+        <div class="flex items-center gap-2">
+            @foreach (var accent in SettingsStore.AccentColors)
+            {
+                <Tooltip @key="accent.Hex" Content="@L[accent.LabelKey]">
+                    <div class="@SwatchClass(accent.Hex)"
+                         style="@($"background-color: {accent.Hex}")"
+                         @onclick="() => Page.AccentColor = accent.Hex">
+                        @if (IsSelected(accent.Hex))
+                        {
+                            <Icon Document="@ArcIcons.Check" Size="14px" Class="text-white" />
+                        }
+                    </div>
+                </Tooltip>
+            }
+        </div>
+    </SettingRow>
+</SettingsSection>
+
+@code {
+    public SettingsStore Page { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    IReadOnlyList<SegmentedOption> ThemeOptions =>
+    [
+        new("Dark", L["Dark"], ArcIcons.Moon),
+        new("Light", L["Light"], ArcIcons.Sun),
+    ];
+
+    bool IsSelected(string hex) => string.Equals(Page.AccentColor, hex, StringComparison.OrdinalIgnoreCase);
+
+    string SwatchClass(string hex) => IsSelected(hex)
+        ? "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-foreground"
+        : "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-transparent";
+}

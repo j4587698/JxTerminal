@@ -19,6 +19,9 @@ public class AnsiModeTracker
     public bool SgrMouse { get; private set; }
     public bool BracketedPaste { get; private set; }
 
+    /// <summary>True while a full-screen program (vim, less, htop, ...) uses the alternate screen buffer.</summary>
+    public bool AlternateScreen { get; private set; }
+
     /// <summary>True when any xterm mouse reporting mode is active.</summary>
     public bool MouseTracking => MouseNormal || MouseButtonEvent || MouseAnyEvent;
 
@@ -153,6 +156,9 @@ public class AnsiModeTracker
                 case "1003": MouseAnyEvent = final == 'h'; break;
                 case "1006": SgrMouse = final == 'h'; break;
                 case "2004": BracketedPaste = final == 'h'; break;
+                case "47":
+                case "1047":
+                case "1049": AlternateScreen = final == 'h'; break;
             }
         }
     }

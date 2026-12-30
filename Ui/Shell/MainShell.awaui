@@ -31,6 +31,15 @@
             case Pages.Terminal:
                 <TerminalPage Store="@Store" />
                 break;
+            case Pages.Snippets:
+                <SnippetsPage Store="@Store" />
+                break;
+            case Pages.Keys:
+                <KeyManagerPage Store="@Store" />
+                break;
+            case Pages.Settings:
+                <SettingsPage Store="@Store" />
+                break;
             default:
                 <ComingSoonPage Title="@L[Store.CurrentPage]" />
                 break;

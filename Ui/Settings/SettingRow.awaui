@@ -1,0 +1,23 @@
+@* A settings row: title and description on the left, its control on the right. *@
+<div class="flex items-center gap-6 py-2.5">
+    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <text class="text-sm font-medium">@Title</text>
+        @if (!string.IsNullOrWhiteSpace(Description))
+        {
+            <text class="text-xs text-muted">@Description</text>
+        }
+    </div>
+    <div class="@ControlClass">@Children</div>
+</div>
+
+@code {
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    /// <summary>Gives the control column more room (text inputs, select + buttons).</summary>
+    public bool Wide { get; set; }
+    public NodeList? Children { get; set; }
+
+    string ControlClass => Wide
+        ? "flex w-[380px] shrink-0 items-center justify-end gap-2"
+        : "flex w-[260px] shrink-0 items-center justify-end gap-2";
+}

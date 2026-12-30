@@ -11,5 +11,8 @@
 @using JxTerminal.Ui
 @using JxTerminal.Ui.Common
 @using JxTerminal.Ui.HostList
+@using JxTerminal.Ui.Keys
+@using JxTerminal.Ui.Settings
 @using JxTerminal.Ui.Shell
+@using JxTerminal.Ui.Snippets
 @using JxTerminal.Ui.Terminal

@@ -514,5 +514,7 @@
     "SyncEditServer": "修改",
     "SyncSaveAndConnect": "保存并连接",
     "SyncServerChangeTip": "更换服务器将自动退出当前账号，并连接至新服务器",
-    "Cancel": "取消"
+    "Cancel": "取消",
+    "Custom": "自定义",
+    "Session": "会话"
 }

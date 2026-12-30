@@ -104,6 +104,69 @@ public class TerminalWindowResizeTests
     }
 
     [TestMethod]
+    public void TerminalTab_TypedLine_ReportsCommandOnEnter()
+    {
+        var session = new FakeTerminalSession { IsConnected = true };
+        using var tab = new TerminalTab(session, new TerminalSettings());
+        var entered = new System.Collections.Generic.List<string>();
+        tab.CommandEntered += entered.Add;
+
+        void Type(string s) => tab.SendBytes(System.Text.Encoding.UTF8.GetBytes(s));
+
+        Type("lx");
+        Type("\x7f");
+        Type("s -la");
+        Type("\x1b[D");       // cursor key: not part of the line
+        Type("\r");
+        Type("rm -rf /\x03"); // Ctrl+C discards the line
+        Type("\r");
+        Type("  \r");         // blank line is ignored
+        Type("中文 echo\r");
+
+        CollectionAssert.AreEqual(new[] { "ls -la", "中文 echo" }, entered);
+    }
+
+    [TestMethod]
+    public void TerminalTab_TypedLine_IgnoredInFullScreenPrograms()
+    {
+        var session = new FakeTerminalSession { IsConnected = true };
+        using var tab = new TerminalTab(session, new TerminalSettings());
+        var entered = new System.Collections.Generic.List<string>();
+        tab.CommandEntered += entered.Add;
+
+        tab.Modes.Process("\x1b[?1049h"); // alternate screen (vim, less, htop, ...)
+        tab.SendBytes(System.Text.Encoding.UTF8.GetBytes(":wq\r"));
+        tab.Modes.Process("\x1b[?1049l\x1b[?1h"); // back at a prompt that enables keypad mode (zsh)
+        tab.SendBytes(System.Text.Encoding.UTF8.GetBytes("pwd\r"));
+
+        CollectionAssert.AreEqual(new[] { "pwd" }, entered);
+    }
+
+    [TestMethod]
+    public void TerminalTab_TypedLine_DecodesWin32InputMode()
+    {
+        var session = new FakeTerminalSession { IsConnected = true };
+        using var tab = new TerminalTab(session, new TerminalSettings());
+        var entered = new System.Collections.Generic.List<string>();
+        tab.CommandEntered += entered.Add;
+
+        // ConPTY win32-input-mode: ESC [ Vk ; Sc ; Uc ; Kd ; Cs ; Rc _ (key down and key up events).
+        static string Key(int vk, int sc, int uc, bool down) => $"\x1b[{vk};{sc};{uc};{(down ? 1 : 0)};0;1_";
+        void Press(int vk, int sc, int uc) =>
+            tab.SendBytes(System.Text.Encoding.UTF8.GetBytes(Key(vk, sc, uc, true) + Key(vk, sc, uc, false)));
+
+        Press(0x44, 32, 'd');
+        Press(0x49, 23, 'i');
+        Press(0x58, 45, 'x');
+        Press(0x08, 14, 8);    // Backspace
+        Press(0x52, 19, 'r');
+        Press(0x26, 72, 0);    // Up arrow: no character
+        Press(0x0D, 28, 13);   // Enter
+
+        CollectionAssert.AreEqual(new[] { "dir" }, entered);
+    }
+
+    [TestMethod]
     public void SshSession_Resize_CachesDimensionsBeforeConnect()
     {
         var ssh = new SshSession("127.0.0.1", 22, "root", "password");

@@ -514,5 +514,7 @@
     "SyncEditServer": "Edit",
     "SyncSaveAndConnect": "Save & Connect",
     "SyncServerChangeTip": "Switching servers will sign out current account and connect to the new server",
-    "Cancel": "Cancel"
+    "Cancel": "Cancel",
+    "Custom": "Custom",
+    "Session": "Session"
 }

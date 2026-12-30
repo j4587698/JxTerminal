@@ -1,0 +1,164 @@
+@* Cloud sync: server connection, account and synchronization status. *@
+<SettingsSection Title="@L["SyncServerConnection"]" Description="@L["SyncSettingsTip"]" Icon="@ArcIcons.Server">
+    @if (Sync.CanShowServerDisplay)
+    {
+        <SettingRow Title="@L["SyncServerUrl"]" Wide="true">
+            <text class="truncate font-mono text-sm">@Sync.ServerUrl</text>
+        </SettingRow>
+        <SettingRow Title="@L["SyncDeviceName"]" Wide="true">
+            <text class="truncate font-mono text-sm">@Sync.DeviceName</text>
+        </SettingRow>
+        @if (!string.IsNullOrEmpty(Sync.ServerStatusText))
+        {
+            <div class="flex items-center gap-2 py-1.5">
+                <StatusDot Status="@StatusDotFor(Sync.ServerStatus)" ShowLabel="false" />
+                <text class="@StatusTextClass(Sync.ServerStatus)">@Sync.ServerStatusText</text>
+            </div>
+        }
+        <div class="flex justify-end gap-2 pt-2">
+            <Button Variant="ButtonVariant.Secondary" IsLoading="@Sync.IsBusy" @onclick="() => _ = Sync.TestConnectionAsync()">
+                <Icon Document="@ArcIcons.RefreshCw" Size="16px" />
+                @L["SyncTestConnection"]
+            </Button>
+            <Button Variant="ButtonVariant.Secondary" @onclick="() => Sync.StartEditingServer()">
+                <Icon Document="@ArcIcons.Pencil" Size="16px" />
+                @L["SyncEditServer"]
+            </Button>
+        </div>
+    }
+
+    @if (Sync.CanShowServerEdit)
+    {
+        <SettingRow Title="@L["SyncServerUrl"]" Description="@L["SyncServerUrlDesc"]" Wide="true">
+            <Input Value="@Sync.EditingServerUrl"
+                   ValueChanged="v => Sync.EditingServerUrl = v"
+                   Placeholder="http://127.0.0.1:5080" />
+        </SettingRow>
+        <SettingRow Title="@L["SyncDeviceName"]" Description="@L["SyncDeviceNameDesc"]" Wide="true">
+            <Input Value="@Sync.EditingDeviceName"
+                   ValueChanged="v => Sync.EditingDeviceName = v"
+                   Placeholder="@Environment.MachineName" />
+        </SettingRow>
+        @if (Sync.HasConfiguredServer)
+        {
+            <text class="text-xs text-muted">@L["SyncServerChangeTip"]</text>
+        }
+        <div class="flex justify-end gap-2 pt-2">
+            @if (Sync.CanCancelServerEdit)
+            {
+                <Button Variant="ButtonVariant.Secondary" @onclick="() => Sync.CancelEditingServer()">@L["Cancel"]</Button>
+            }
+            <Button IsLoading="@Sync.IsBusy" @onclick="() => _ = Sync.SaveServerAsync()">
+                <Icon Document="@ArcIcons.Link" Size="16px" />
+                @L["SyncSaveAndConnect"]
+            </Button>
+        </div>
+    }
+</SettingsSection>
+
+@if (Sync.CanShowDisconnected)
+{
+    <div class="flex flex-col items-center gap-2 rounded-panel border border-dashed border-border px-6 py-8">
+        <Icon Document="@ArcIcons.Cloud" Size="28px" Class="text-muted" />
+        <text class="text-sm font-semibold">@L["SyncServerDisconnectedPrompt"]</text>
+        <text class="text-center text-xs text-muted">@L["SyncServerDisconnectedDesc"]</text>
+        @if (Sync.IsLoggedIn)
+        {
+            <div class="flex items-center gap-2 pt-2">
+                <text class="text-xs text-secondary">@L["SyncCachedAccount"] @Sync.Username</text>
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => _ = Sync.LogoutAsync()">
+                    @L["SyncClearCachedAccount"]
+                </Button>
+            </div>
+        }
+    </div>
+}
+
+@if (Sync.CanShowLoggedIn)
+{
+    <SettingsSection Title="@L["SyncAccount"]" Icon="@ArcIcons.User">
+        <div class="flex items-center gap-4 py-2.5">
+            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-accent">
+                <Icon Document="@ArcIcons.User" Size="20px" />
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <text class="truncate text-sm font-semibold">@Sync.Username</text>
+                <div class="flex items-center gap-1.5">
+                    <Icon Document="@ArcIcons.ShieldCheck" Size="12px" Class="text-success" />
+                    <text class="text-xs text-muted">@L["SyncStatusLoggedIn"] · @L["SyncE2EEProtected"]</text>
+                </div>
+            </div>
+            <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => Sync.OpenChangePassword()">
+                <Icon Document="@ArcIcons.Lock" Size="14px" />
+                @L["SyncChangePassword"]
+            </Button>
+            <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => _ = Sync.LogoutAsync()">
+                <Icon Document="@ArcIcons.LogOut" Size="14px" />
+                @L["SyncLogout"]
+            </Button>
+        </div>
+    </SettingsSection>
+
+    <SettingsSection Title="@L["CloudSync"]" Icon="@ArcIcons.RefreshCw">
+        <SettingRow Title="@L["AutoSync"]" Description="@L["AutoSyncDesc"]">
+            <Switch Checked="@Sync.AutoSyncEnabled" CheckedChanged="v => Sync.AutoSyncEnabled = v" />
+        </SettingRow>
+        <div class="flex items-center gap-4 py-2.5">
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <text class="text-sm font-medium">@(string.IsNullOrEmpty(Sync.StatusText) ? L["SyncNow"] : Sync.StatusText)</text>
+                <text class="text-xs text-muted">@Sync.LastSyncTimeText</text>
+            </div>
+            <Button IsLoading="@Sync.IsBusy" @onclick="() => _ = Sync.SyncNowAsync()">
+                <Icon Document="@ArcIcons.RefreshCw" Size="16px" />
+                @L["SyncNow"]
+            </Button>
+        </div>
+    </SettingsSection>
+}
+
+@if (Sync.CanShowLoginForm)
+{
+    <SettingsSection Title="@L["SyncAccount"]" Description="@L["SyncAccountDesc"]" Icon="@ArcIcons.User">
+        <SettingRow Title="@L["SyncUsername"]" Wide="true">
+            <Input Value="@Sync.Username" ValueChanged="v => Sync.Username = v" />
+        </SettingRow>
+        <SettingRow Title="@L["SyncPassword"]" Description="@L["SyncE2EETip"]" Wide="true">
+            <PasswordField Class="w-full" Value="@Sync.Password" ValueChanged="v => Sync.Password = v" />
+        </SettingRow>
+        <SettingRow Title="@L["SyncRegistrationSecret"]" Description="@L["SyncRegistrationSecretDesc"]" Wide="true">
+            <Input Value="@Sync.RegistrationSecret"
+                   ValueChanged="v => Sync.RegistrationSecret = v"
+                   Placeholder="@L["Optional"]" />
+        </SettingRow>
+        <div class="flex items-center justify-end gap-2 pt-2">
+            @if (!string.IsNullOrEmpty(Sync.StatusText))
+            {
+                <text class="flex-1 text-xs text-muted">@Sync.StatusText</text>
+            }
+            <Button Variant="ButtonVariant.Secondary" IsLoading="@Sync.IsBusy" @onclick="() => _ = Sync.RegisterAsync()">@L["SyncRegister"]</Button>
+            <Button IsLoading="@Sync.IsBusy" @onclick="() => _ = Sync.LoginAsync()">@L["SyncLogin"]</Button>
+        </div>
+    </SettingsSection>
+}
+
+@code {
+    public SyncStore Sync { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static string StatusDotFor(SyncServerStatus status) => status switch
+    {
+        SyncServerStatus.Success => "online",
+        SyncServerStatus.Warning => "away",
+        SyncServerStatus.Error => "busy",
+        _ => "offline",
+    };
+
+    static string StatusTextClass(SyncServerStatus status) => status switch
+    {
+        SyncServerStatus.Success => "text-xs text-success",
+        SyncServerStatus.Warning => "text-xs text-warning",
+        SyncServerStatus.Error => "text-xs text-danger",
+        _ => "text-xs text-muted",
+    };
+}

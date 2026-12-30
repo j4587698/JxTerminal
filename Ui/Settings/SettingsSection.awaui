@@ -1,0 +1,25 @@
+@* A titled group of settings rows. *@
+<div class="flex flex-col rounded-panel border border-border bg-surface px-5 py-4">
+    @if (!string.IsNullOrWhiteSpace(Title))
+    {
+        <div class="mb-1 flex items-center gap-2">
+            @if (Icon != null)
+            {
+                <Icon Document="@Icon" Size="16px" Class="text-accent" />
+            }
+            <text class="text-sm font-semibold">@Title</text>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <text class="mb-1 text-xs text-muted">@Description</text>
+    }
+    @Children
+</div>
+
+@code {
+    public string? Title { get; set; }
+    public string? Description { get; set; }
+    public AwAUI.Svg.SvgDocument? Icon { get; set; }
+    public NodeList? Children { get; set; }
+}

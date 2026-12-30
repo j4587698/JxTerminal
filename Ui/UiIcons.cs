@@ -23,6 +23,17 @@ public static class UiIcons
         new(Pages.Settings, ArcIcons.Settings),
     ];
 
+    /// <summary>Sections of the settings page: tab key, label localization key and glyph.</summary>
+    public static readonly IReadOnlyList<(string Tab, string LabelKey, SvgDocument Icon)> SettingsSections =
+    [
+        (SettingsStore.GeneralTab, "GeneralSettings", ArcIcons.SlidersHorizontal),
+        (SettingsStore.TerminalTab, "TerminalSettings", ArcIcons.Terminal),
+        (SettingsStore.AiTab, "AiSettings", ArcIcons.Sparkles),
+        (SettingsStore.ColorSchemeTab, "ColorSchemeSettings", ArcIcons.Palette),
+        (SettingsStore.SyncTab, "SyncSettings", ArcIcons.Cloud),
+        (SettingsStore.AboutTab, "About", ArcIcons.Info),
+    ];
+
     public static SvgDocument For(ConnectionType type) => type switch
     {
         ConnectionType.Ssh => ArcIcons.Server,

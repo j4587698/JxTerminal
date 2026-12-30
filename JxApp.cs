@@ -56,7 +56,7 @@ public sealed class JxApp : Application
 
         _ = Task.Run(async () =>
         {
-            try { await Services.KeyStore.KeyStoreService.Instance.LoadKeysAsync(); }
+            try { await AppStore.Instance.Keys.LoadAsync(); }
             catch (Exception ex) { AppLog.Warn($"Loading key store failed: {ex.Message}"); }
         });
     }

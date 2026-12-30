@@ -49,6 +49,7 @@ public sealed class TerminalTab : IDisposable
 
         Backend = new ManagedVtBackend(80, 24, Math.Max(0, settings.ScrollbackLines));
         Backend.Palette = TerminalPaletteMapper.ToPalette(settings.ColorScheme);
+        ApplyCursorStyle();
 
         Title = session switch
         {
@@ -197,7 +198,9 @@ public sealed class TerminalTab : IDisposable
     public void SendBytes(byte[] data)
     {
         if (data.Length == 0) return;
-        SendInput(Encoding.UTF8.GetString(data));
+        var input = Encoding.UTF8.GetString(data);
+        TrackTypedInput(input);
+        SendInput(input);
     }
 
     public void SendInput(string input)
@@ -205,6 +208,111 @@ public sealed class TerminalTab : IDisposable
         if (Session.IsConnected)
         {
             Session.Send(input);
+        }
+    }
+
+    // ---------------- Command history ----------------
+
+    /// <summary>
+    /// Raised (UI thread) with the command line the user typed when Enter is pressed at a shell prompt.
+    /// Lines typed inside full-screen programs (alternate screen buffer active) are ignored.
+    /// </summary>
+    public event Action<string>? CommandEntered;
+
+    private readonly StringBuilder _typedLine = new();
+
+    /// <summary>
+    /// Mirrors what the user types on the current command line: printable text is appended,
+    /// Backspace removes the last character, Ctrl+C / Ctrl+U / Ctrl+D discard the line, and Enter
+    /// reports it. Keys encoded in ConPTY's win32-input-mode (CSI Vk;Sc;Uc;Kd;Cs;Rc _) are decoded;
+    /// other escape sequences (cursor keys, Alt+key) and bracketed pastes are not part of the typed line.
+    /// </summary>
+    private void TrackTypedInput(string input)
+    {
+        if (Modes.AlternateScreen)
+        {
+            _typedLine.Clear();
+            return;
+        }
+        if (input.StartsWith("\x1b[200~", StringComparison.Ordinal)) return;
+
+        for (var i = 0; i < input.Length; i++)
+        {
+            var ch = input[i];
+            if (ch != '\x1b')
+            {
+                TrackTypedChar(ch);
+                continue;
+            }
+            if (i + 1 >= input.Length) break;
+
+            switch (input[i + 1])
+            {
+                case '[':
+                    var end = i + 2;
+                    while (end < input.Length && (input[end] < 0x40 || input[end] > 0x7e)) end++;
+                    if (end >= input.Length) return;
+                    if (input[end] == '_') TrackWin32InputEvent(input.Substring(i + 2, end - i - 2));
+                    i = end;
+                    break;
+                case 'O':
+                    i += 2;
+                    break;
+                default:
+                    i += 1;
+                    break;
+            }
+        }
+    }
+
+    private void TrackWin32InputEvent(string parameters)
+    {
+        var parts = parameters.Split(';');
+        int Get(int index, int fallback) =>
+            index < parts.Length && int.TryParse(parts[index], out var value) ? value : fallback;
+
+        var unicodeChar = Get(2, 0);
+        var keyDown = Get(3, 0) == 1;
+        var repeat = Math.Max(1, Get(5, 1));
+        if (!keyDown || unicodeChar <= 0 || unicodeChar > char.MaxValue) return;
+
+        for (var r = 0; r < repeat; r++) TrackTypedChar((char)unicodeChar);
+    }
+
+    private void TrackTypedChar(char ch)
+    {
+        switch (ch)
+        {
+            case '\r':
+            case '\n':
+                var line = _typedLine.ToString().Trim();
+                _typedLine.Clear();
+                if (line.Length > 0) CommandEntered?.Invoke(line);
+                break;
+            case '\x7f':
+            case '\b':
+                if (_typedLine.Length > 0) _typedLine.Length--;
+                break;
+            case '\x03':
+            case '\x04':
+            case '\x15':
+                _typedLine.Clear();
+                break;
+            default:
+                if (!char.IsControl(ch)) _typedLine.Append(ch);
+                break;
+        }
+    }
+
+    // ---------------- Selection ----------------
+
+    /// <summary>Copies the current terminal selection to the clipboard (copy-on-select).</summary>
+    public async Task CopySelectionAsync()
+    {
+        var text = Backend.GetSelectedText();
+        if (!string.IsNullOrEmpty(text))
+        {
+            await ClipboardService.SetTextAsync(text);
         }
     }
 
@@ -404,8 +512,32 @@ public sealed class TerminalTab : IDisposable
             ? LocalizationService.Instance["HostKeyRejected"]
             : ex.Message;
 
+    /// <summary>
+    /// Applies the configured cursor shape through DECSCUSR (blinking block / underline / bar).
+    /// Programs can still change the shape themselves; a terminal reset restores the block cursor.
+    /// </summary>
+    private void ApplyCursorStyle()
+    {
+        var shape = Settings.CursorStyle switch
+        {
+            "Bar" => 5,
+            "Underline" => 3,
+            _ => 1,
+        };
+        Backend.Feed($"\x1b[{shape} q");
+    }
+
     private void OnSettingsChanged(string propertyName)
     {
+        if (propertyName == nameof(TerminalSettings.CursorStyle))
+        {
+            UiThread.Run(() =>
+            {
+                if (!_disposed) ApplyCursorStyle();
+            });
+            return;
+        }
+
         if (propertyName != nameof(TerminalSettings.ColorScheme)) return;
         UiThread.Run(() =>
         {

@@ -17,13 +17,8 @@
     <ProjectReference Include="..\..\JxTerminal.csproj" />
   </ItemGroup>
 
-  <!--
-    Tests for view models that are not ported to AwAUI stores yet (FontHelper/Snippets: phase 2,
-    SFTP: phase 3). They are re-enabled together with their replacement.
-  -->
+  <!-- SFTP tests are re-enabled together with the AwAUI SFTP panel (migration phase 3). -->
   <ItemGroup>
-    <Compile Remove="FontHelperTests.cs" />
-    <Compile Remove="SnippetsViewModelTests.cs" />
     <Compile Remove="SftpTransferIntegrationTests.cs" />
   </ItemGroup>
 </Project>

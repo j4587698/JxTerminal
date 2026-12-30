@@ -5,6 +5,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>JxTerminal</RootNamespace>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>disable</ImplicitUsings>
     <AwAUIMarkupBuiltInNamespaces>none</AwAUIMarkupBuiltInNamespaces>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -33,7 +34,6 @@
     <Compile Remove="ViewModels\**" />
     <Compile Remove="Views\**" />
     <None Remove="Views\**" />
-    <Compile Remove="Services\Terminal\FontHelper.cs" />
   </ItemGroup>
 
   <ItemGroup>

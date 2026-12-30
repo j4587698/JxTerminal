@@ -1,0 +1,169 @@
+@* Command center: reusable command snippets and the executed command history. *@
+@{
+    var snippets = Store.Snippets;
+}
+<div class="flex h-full min-h-0 w-full flex-col">
+    <div class="flex items-center gap-2 border-b border-border px-5 py-3">
+        <text class="mr-2 text-lg font-semibold">@L["Snippets"]</text>
+        <SegmentedControl Size="ControlSize.Small"
+                          Options="@TabOptions(snippets)"
+                          Value="@snippets.Tab"
+                          ValueChanged="v => snippets.SelectTab(v)" />
+        <div class="flex-1"></div>
+        <div class="w-60">
+            <Input Value="@snippets.SearchText"
+                   ValueChanged="v => snippets.SearchText = v"
+                   Placeholder="@L["Search"]"
+                   Size="ControlSize.Small" />
+        </div>
+        @if (snippets.IsSnippetsTab)
+        {
+            <Tooltip Content="@L["RestoreDefaultSnippets"]">
+                <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => _ = snippets.RestoreDefaultSnippetsAsync()">
+                    <Icon Document="@ArcIcons.RotateCcw" Size="16px" />
+                </Button>
+            </Tooltip>
+            <Button Size="ControlSize.Small" @onclick="() => snippets.AddSnippet()">
+                <Icon Document="@ArcIcons.Plus" Size="16px" />
+                @L["NewSnippet"]
+            </Button>
+        }
+        else
+        {
+            <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@(snippets.HistoryCount == 0)" @onclick="() => _ = snippets.ClearHistoryAsync()">
+                <Icon Document="@ArcIcons.Eraser" Size="16px" />
+                @L["ClearHistory"]
+            </Button>
+        }
+    </div>
+
+    <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        @if (snippets.IsSnippetsTab)
+        {
+            var items = snippets.FilteredSnippets;
+            @if (items.Count == 0)
+            {
+                <div class="flex h-full items-center justify-center">
+                    <EmptyState Icon="@ArcIcons.SquareCode"
+                                Title="@L["NoSnippetsTitle"]"
+                                Description="@L["SnippetsEmptyHint"]"
+                                ActionLabel="@L["NewSnippet"]"
+                                OnAction="() => snippets.AddSnippet()" />
+                </div>
+            }
+            else
+            {
+                <div class="flex flex-col gap-2">
+                    @foreach (var item in items)
+                    {
+                        <ContextMenu @key="item.Id" Items="@SnippetMenu(snippets, item)">
+                            <div class="flex items-center gap-3 rounded-control border border-border bg-surface px-4 py-2.5 transition-colors hover:border-accent"
+                                 @ondblclick="() => snippets.SendToTerminal(item.Command)">
+                                <div class="text-muted">
+                                    <Icon Document="@ArcIcons.SquareCode" Size="16px" />
+                                </div>
+                                <text class="w-56 shrink-0 truncate text-sm font-semibold">@item.Name</text>
+                                <text class="min-w-0 flex-1 truncate font-mono text-xs text-secondary">@item.Command</text>
+                                <Tooltip Content="@L["SendToTerminal"]">
+                                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => snippets.SendToTerminal(item.Command)">
+                                        <Icon Document="@ArcIcons.Play" Size="14px" />
+                                    </Button>
+                                </Tooltip>
+                                <Tooltip Content="@L["Edit"]">
+                                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => snippets.EditSnippet(item)">
+                                        <Icon Document="@ArcIcons.Pencil" Size="14px" />
+                                    </Button>
+                                </Tooltip>
+                                <Tooltip Content="@L["Delete"]">
+                                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => _ = snippets.DeleteSnippetAsync(item)">
+                                        <Icon Document="@ArcIcons.Trash2" Size="14px" />
+                                    </Button>
+                                </Tooltip>
+                            </div>
+                        </ContextMenu>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            var items = snippets.FilteredHistoryItems;
+            @if (items.Count == 0)
+            {
+                <div class="flex h-full items-center justify-center">
+                    <EmptyState Icon="@ArcIcons.Clock"
+                                Title="@L["NoHistoryTitle"]"
+                                Description="@L["NoHistoryHint"]" />
+                </div>
+            }
+            else
+            {
+                <div class="flex flex-col gap-2">
+                    @foreach (var item in items)
+                    {
+                        <ContextMenu @key="item.Id" Items="@HistoryMenu(snippets, item)">
+                            <div class="flex items-center gap-3 rounded-control border border-border bg-surface px-4 py-2.5 transition-colors hover:border-accent"
+                                 @ondblclick="() => snippets.SendToTerminal(item.Command)">
+                                <div class="text-muted">
+                                    <Icon Document="@ArcIcons.Clock" Size="16px" />
+                                </div>
+                                <text class="min-w-0 flex-1 truncate font-mono text-sm">@item.Command</text>
+                                <text class="shrink-0 text-xs text-muted">@item.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</text>
+                                <Tooltip Content="@L["SendToTerminal"]">
+                                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => snippets.SendToTerminal(item.Command)">
+                                        <Icon Document="@ArcIcons.Play" Size="14px" />
+                                    </Button>
+                                </Tooltip>
+                                <Tooltip Content="@L["SaveAsSnippet"]">
+                                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => snippets.SaveHistoryAsSnippet(item)">
+                                        <Icon Document="@ArcIcons.Bookmark" Size="14px" />
+                                    </Button>
+                                </Tooltip>
+                                <Tooltip Content="@L["Delete"]">
+                                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => _ = snippets.DeleteHistoryItemAsync(item)">
+                                        <Icon Document="@ArcIcons.Trash2" Size="14px" />
+                                    </Button>
+                                </Tooltip>
+                            </div>
+                        </ContextMenu>
+                    }
+                </div>
+            }
+        }
+    </div>
+
+    @if (snippets.Editor is { } draft)
+    {
+        <SnippetEditor Snippets="@snippets" Draft="@draft" />
+    }
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static IReadOnlyList<SegmentedOption> TabOptions(SnippetStore snippets) =>
+    [
+        new SegmentedOption(SnippetStore.SnippetsTab, $"{L["Snippets"]} {snippets.SnippetCount}", ArcIcons.SquareCode),
+        new SegmentedOption(SnippetStore.HistoryTab, $"{L["CommandHistory"]} {snippets.HistoryCount}", ArcIcons.Clock),
+    ];
+
+    static IReadOnlyList<ArcMenuItem> SnippetMenu(SnippetStore snippets, SnippetItem item) =>
+    [
+        new ArcMenuItem("send", L["SendToTerminal"], Icon: ArcIcons.Play, OnClick: () => snippets.SendToTerminal(item.Command)),
+        new ArcMenuItem("copy", L["Copy"], Icon: ArcIcons.Copy, OnClick: () => _ = SnippetStore.CopyCommandAsync(item.Command)),
+        new ArcMenuItem("edit", L["Edit"], Icon: ArcIcons.Pencil, OnClick: () => snippets.EditSnippet(item)),
+        ArcMenuItem.Separator(),
+        new ArcMenuItem("delete", L["Delete"], Icon: ArcIcons.Trash2, Danger: true, OnClick: () => _ = snippets.DeleteSnippetAsync(item)),
+    ];
+
+    static IReadOnlyList<ArcMenuItem> HistoryMenu(SnippetStore snippets, TerminalHistoryItem item) =>
+    [
+        new ArcMenuItem("send", L["SendToTerminal"], Icon: ArcIcons.Play, OnClick: () => snippets.SendToTerminal(item.Command)),
+        new ArcMenuItem("copy", L["Copy"], Icon: ArcIcons.Copy, OnClick: () => _ = SnippetStore.CopyCommandAsync(item.Command)),
+        new ArcMenuItem("save", L["SaveAsSnippet"], Icon: ArcIcons.Bookmark, OnClick: () => snippets.SaveHistoryAsSnippet(item)),
+        ArcMenuItem.Separator(),
+        new ArcMenuItem("delete", L["Delete"], Icon: ArcIcons.Trash2, Danger: true, OnClick: () => _ = snippets.DeleteHistoryItemAsync(item)),
+    ];
+}

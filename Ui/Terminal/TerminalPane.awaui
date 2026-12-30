@@ -36,7 +36,7 @@
         </div>
     }
 
-    <div class="flex min-h-0 min-w-0 flex-1" style="@SurfaceStyle" @ref="_terminalHost">
+    <div class="flex min-h-0 min-w-0 flex-1" style="@SurfaceStyle" @ref="_terminalHost" @onpointerup="OnTerminalPointerUp">
         <TerminalView Backend="@Tab.Backend"
                       FillContainer="true"
                       ShowBorder="false"
@@ -81,6 +81,11 @@
     protected override void OnMount() => FocusTerminal();
 
     void FocusTerminal() => UiThread.Post(() => ElementFocus.FocusTerminalSurface(_terminalHost.Current));
+
+    void OnTerminalPointerUp(PointerEvent e)
+    {
+        if (Settings.CopyOnSelect) _ = Tab.CopySelectionAsync();
+    }
 
     void CloseSearch()
     {

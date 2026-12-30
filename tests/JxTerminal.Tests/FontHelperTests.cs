@@ -1,13 +1,8 @@
-using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using Avalonia;
-using Avalonia.Media;
-using Avalonia.Media.TextFormatting;
-using JxTerminal.Controls;
 using JxTerminal.Models;
 using JxTerminal.Services.Terminal;
+using JxTerminal.Stores;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace JxTerminal.Tests;
@@ -87,7 +82,6 @@ public class FontHelperTests
         Assert.IsFalse(fonts.Contains("Arial"));
     }
 
-
     [TestMethod]
     public void TerminalSettings_FontFamily_FallbackToDefaultWhenEmpty()
     {
@@ -97,127 +91,6 @@ public class FontHelperTests
 
         settings.FontFamily = "   ";
         Assert.AreEqual(TerminalSettings.DefaultFontFamily, settings.FontFamily);
-    }
-
-    [TestMethod]
-    public void TerminalGlyphRenderer_DrawsGridAlignedRun_ForProportionalAndCjkFonts()
-    {
-        try { AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting(); } catch { }
-
-        double cellWidth = 10.0;
-        double cellHeight = 20.0;
-        var typeface = new Typeface("Arial");
-        var cells = new List<TerminalGlyphRenderer.CellSpan>
-        {
-            new(0, 1, 1), // 'h'
-            new(1, 1, 1), // 'e'
-            new(2, 1, 1), // 'l'
-            new(3, 1, 1), // 'l'
-            new(4, 1, 1), // 'o'
-            new(5, 1, 1), // ' '
-            new(6, 2, 1), // '世' (2 columns)
-            new(8, 2, 1)  // '界' (2 columns)
-        };
-        string fullText = "hello 世界";
-
-        var drawingGroup = new DrawingGroup();
-        using (var context = drawingGroup.Open())
-        {
-            TerminalGlyphRenderer.DrawGridAlignedRun(
-                context,
-                fullText,
-                cells,
-                typeface,
-                14,
-                Brushes.White,
-                0,
-                cellWidth,
-                cellHeight);
-        }
-
-        Assert.IsTrue(drawingGroup.Children.Count >= 1, "Should produce at least one GlyphRunDrawing");
-        
-        // Sum total advance of all glyph runs
-        double totalAdvance = 0;
-        foreach (var child in drawingGroup.Children)
-        {
-            if (child is GlyphRunDrawing grd && grd.GlyphRun != null)
-            {
-                totalAdvance += grd.GlyphRun.GlyphInfos.Sum(g => g.GlyphAdvance);
-            }
-        }
-
-        // Expected total width: 10 columns * 10px = 100px
-        Assert.AreEqual(100.0, totalAdvance, 0.5, "Total advance across all glyphs must strictly match total cell columns * cellWidth");
-    }
-
-    [TestMethod]
-    public void TestPowerShellBanner()
-    {
-        try { AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting(); } catch { }
-
-        string text = "版权所有 (C) Microsoft Corporation. 保留所有权利。";
-        var tf = new Typeface("YouYuan");
-
-        var cells = new List<TerminalGlyphRenderer.CellSpan>();
-        int col = 0;
-        foreach (var ch in text)
-        {
-            int w = ch >= 0x4e00 && ch <= 0x9fff || ch == '（' || ch == '）' || ch == '。' ? 2 : 1;
-            cells.Add(new TerminalGlyphRenderer.CellSpan(col, w, 1));
-            col += w;
-        }
-
-        double cellWidth = 7.0;
-        double cellHeight = 19.0;
-        var drawingGroup = new DrawingGroup();
-        using (var context = drawingGroup.Open())
-        {
-            TerminalGlyphRenderer.DrawGridAlignedRun(
-                context,
-                text,
-                cells,
-                tf,
-                14,
-                Brushes.White,
-                0,
-                cellWidth,
-                cellHeight);
-        }
-
-        Assert.IsTrue(drawingGroup.Children.Count >= 1);
-        double totalAdvance = 0;
-        foreach (var child in drawingGroup.Children)
-        {
-            if (child is GlyphRunDrawing grd && grd.GlyphRun != null)
-            {
-                totalAdvance += grd.GlyphRun.GlyphInfos.Sum(g => g.GlyphAdvance);
-            }
-        }
-
-        double expectedWidth = col * cellWidth;
-        Assert.AreEqual(expectedWidth, totalAdvance, 0.5);
-    }
-
-    [TestMethod]
-    public void TerminalGlyphRenderer_EmptyOrNullText_DoesNotThrow()
-    {
-        var drawingGroup = new DrawingGroup();
-        using (var context = drawingGroup.Open())
-        {
-            TerminalGlyphRenderer.DrawGridAlignedRun(
-                context,
-                "",
-                Array.Empty<TerminalGlyphRenderer.CellSpan>(),
-                new Typeface("Consolas"),
-                14,
-                Brushes.White,
-                0,
-                10,
-                20);
-        }
-
-        Assert.AreEqual(0, drawingGroup.Children.Count);
     }
 
     [TestMethod]
@@ -232,40 +105,57 @@ public class FontHelperTests
     }
 
     [TestMethod]
-    public void FontPickerViewModel_DefaultsToShowMonospace_AndTogglesToAllFonts()
+    public void FontPicker_DefaultsToShowMonospace_AndTogglesToAllFonts()
     {
         var mono = new List<string> { "Cascadia Mono", "Consolas" };
         var all = new List<string> { "Arial", "Cascadia Mono", "Consolas", "SimSun", "YouYuan" };
 
-        var vm = new JxTerminal.ViewModels.FontPickerViewModel(mono, all, "Consolas");
+        var picker = new FontPickerDraft(mono, all, "Consolas");
 
-        Assert.IsFalse(vm.ShowAllFonts, "ShowAllFonts must be false by default for monospace current font");
-        Assert.AreEqual(2, vm.FilteredFonts.Count);
-        Assert.IsTrue(vm.FilteredFonts.Contains("Consolas"));
-        Assert.IsFalse(vm.FilteredFonts.Contains("SimSun"));
+        Assert.IsFalse(picker.ShowAllFonts, "ShowAllFonts must be false by default for monospace current font");
+        Assert.AreEqual(2, picker.FilteredFonts.Count);
+        Assert.IsTrue(picker.FilteredFonts.Contains("Consolas"));
+        Assert.IsFalse(picker.FilteredFonts.Contains("SimSun"));
 
         // Toggle to show all fonts
-        vm.ShowAllFonts = true;
-        Assert.AreEqual(5, vm.FilteredFonts.Count);
-        Assert.IsTrue(vm.FilteredFonts.Contains("SimSun"));
-        Assert.IsTrue(vm.FilteredFonts.Contains("YouYuan"));
+        picker.ShowAllFonts = true;
+        Assert.AreEqual(5, picker.FilteredFonts.Count);
+        Assert.IsTrue(picker.FilteredFonts.Contains("SimSun"));
+        Assert.IsTrue(picker.FilteredFonts.Contains("YouYuan"));
 
         // Search in all fonts
-        vm.SearchText = "Yuan";
-        Assert.AreEqual(1, vm.FilteredFonts.Count);
-        Assert.AreEqual("YouYuan", vm.FilteredFonts[0]);
+        picker.SearchText = "Yuan";
+        Assert.AreEqual(1, picker.FilteredFonts.Count);
+        Assert.AreEqual("YouYuan", picker.FilteredFonts[0]);
     }
 
     [TestMethod]
-    public void FontPickerViewModel_NonMonospaceCurrentFont_AutomaticallyEnablesShowAllFonts()
+    public void FontPicker_NonMonospaceCurrentFont_AutomaticallyEnablesShowAllFonts()
     {
         var mono = new List<string> { "Cascadia Mono", "Consolas" };
         var all = new List<string> { "Arial", "Cascadia Mono", "Consolas", "SimSun", "YouYuan" };
 
-        var vm = new JxTerminal.ViewModels.FontPickerViewModel(mono, all, "YouYuan");
+        var picker = new FontPickerDraft(mono, all, "YouYuan");
 
-        Assert.IsTrue(vm.ShowAllFonts, "ShowAllFonts must auto-enable when current font is non-monospace");
-        Assert.AreEqual(5, vm.FilteredFonts.Count);
-        Assert.AreEqual("YouYuan", vm.SelectedFont);
+        Assert.IsTrue(picker.ShowAllFonts, "ShowAllFonts must auto-enable when current font is non-monospace");
+        Assert.AreEqual(5, picker.FilteredFonts.Count);
+        Assert.AreEqual("YouYuan", picker.SelectedFont);
+    }
+
+    [TestMethod]
+    public void FontPicker_FallbackList_PreselectsFirstInstalledFamily()
+    {
+        var mono = new List<string> { "Cascadia Mono", "Consolas" };
+        var all = new List<string> { "Arial", "Cascadia Mono", "Consolas" };
+
+        var picker = new FontPickerDraft(mono, all, "DejaVu Sans Mono, 'Consolas', monospace");
+
+        Assert.AreEqual("Consolas", picker.SelectedFont);
+        Assert.IsTrue(picker.IsSelected("Consolas"));
+        Assert.IsFalse(picker.ShowAllFonts);
+        Assert.IsFalse(picker.HasChanged);
+
+        picker.SelectedFont = "Cascadia Mono";
+        Assert.IsTrue(picker.HasChanged);
     }
 }

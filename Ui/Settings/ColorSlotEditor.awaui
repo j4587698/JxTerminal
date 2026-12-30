@@ -1,0 +1,51 @@
+@* One editable color of the active scheme: a swatch that opens a color picker (custom schemes only). *@
+@{
+    var color = Slot.Get(Page.ActiveScheme);
+}
+<div class="flex w-[76px] flex-col items-center gap-1">
+    @if (Editable)
+    {
+        <Popover>
+            <PopoverTrigger>
+                <div class="color-swatch cursor-pointer" style="@SwatchStyle(color)"></div>
+            </PopoverTrigger>
+            <PopoverContent Side="Side.Bottom" Class="w-[320px] max-w-[320px] p-3">
+                <ColorPicker Color="@SettingsStore.ToUiColor(color)"
+                             ColorChanged="c => Page.SetSchemeColor(Slot, c)"
+                             Label="@Label"
+                             ShowAlpha="@AllowAlpha"
+                             ShowContrast="false"
+                             ShowOklchInfo="false" />
+            </PopoverContent>
+        </Popover>
+    }
+    else
+    {
+        <div class="color-swatch" style="@SwatchStyle(color)"></div>
+    }
+    <text class="truncate text-[11px] text-secondary">@Label</text>
+    <text class="font-mono text-[10px] text-muted">@HexLabel(color)</text>
+</div>
+
+@code {
+    public SettingsStore Page { get; set; } = null!;
+    public SchemeColorSlot Slot { get; set; } = null!;
+    public string Label { get; set; } = "";
+    public bool Editable { get; set; }
+    public bool AllowAlpha { get; set; }
+
+    static string SwatchStyle(TermColor color) => $"background-color: {color.ToCss()}";
+
+    static string HexLabel(TermColor color) => color.A == 255
+        ? $"#{color.R:x2}{color.G:x2}{color.B:x2}"
+        : $"#{color.R:x2}{color.G:x2}{color.B:x2}{color.A:x2}";
+}
+
+<style>
+    .color-swatch {
+        width: 40px;
+        height: 28px;
+        border-radius: 6px;
+        border: 1px solid var(--arc-border-strong);
+    }
+</style>

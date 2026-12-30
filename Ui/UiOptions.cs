@@ -112,4 +112,18 @@ public static class UiOptions
 
     public static int ParseInt(string? value, int fallback)
         => int.TryParse(value, out var parsed) ? parsed : fallback;
+
+    // ---------------- Settings ----------------
+
+    public static IReadOnlyList<SelectOption> Choices(IEnumerable<SettingsChoice> choices)
+        => choices.Select(c => new SelectOption(c.Value, L[c.LabelKey])).ToList();
+
+    public static IReadOnlyList<SegmentedOption> SegmentedChoices(IEnumerable<SettingsChoice> choices)
+        => choices.Select(c => new SegmentedOption(c.Value, L[c.LabelKey])).ToList();
+
+    public static IReadOnlyList<SelectOption> Plain(IEnumerable<string> values)
+        => values.Select(v => new SelectOption(v, v)).ToList();
+
+    public static IReadOnlyList<SelectOption> ColorSchemes(IEnumerable<TerminalColorScheme> schemes)
+        => schemes.Select(s => new SelectOption(s.Name, s.Name, s.IsBuiltIn ? null : L["Custom"], s.IsBuiltIn ? ArcIcons.Palette : ArcIcons.Pencil)).ToList();
 }

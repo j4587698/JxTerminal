@@ -42,6 +42,9 @@ public sealed class AppStore
         Hosts = new HostStore(this);
         Terminals = new TerminalStore();
         Terminals.DuplicateRequested += conn => _ = ConnectAsync(conn);
+        Snippets = new SnippetStore(DialogService.Instance, () => Settings.HistoryRetentionLimit, SendToActiveTerminal);
+        Keys = new KeyManagerStore(Services.KeyStore.KeyStoreService.Instance, DialogService.Instance, Toasts);
+        SettingsPage = new SettingsStore(() => Settings, ApplyVisualPreferences, new SyncStore(DialogService.Instance));
     }
 
     /// <summary>
@@ -63,6 +66,9 @@ public sealed class AppStore
     public TerminalSettings Settings => _settings.Value;
     public HostStore Hosts { get; }
     public TerminalStore Terminals { get; }
+    public SnippetStore Snippets { get; }
+    public KeyManagerStore Keys { get; }
+    public SettingsStore SettingsPage { get; }
     public ToastStore Toasts { get; } = new();
 
     public string CurrentPage
@@ -71,7 +77,17 @@ public sealed class AppStore
         set => _currentPage.Value = value;
     }
 
-    public void Navigate(string page) => CurrentPage = page;
+    public void Navigate(string page)
+    {
+        CurrentPage = page;
+        // Command history grows while terminals run, so the command center reloads whenever it opens.
+        if (page == Pages.Snippets) _ = Snippets.LoadAsync();
+        if (page == Pages.Settings)
+        {
+            _ = SettingsPage.Sync.InitializeAsync();
+            SettingsPage.PrefetchFonts();
+        }
+    }
 
     /// <summary>Ctrl+K: jump to the host list and focus its search field.</summary>
     public void FocusHostSearch()
@@ -255,6 +271,7 @@ public sealed class AppStore
             }
 
             var tab = new TerminalTab(session, settings, connInfo);
+            tab.CommandEntered += Services.Terminal.TerminalSuggestionService.Instance.RecordHistory;
 
             if (!string.IsNullOrWhiteSpace(initialCommand))
             {
