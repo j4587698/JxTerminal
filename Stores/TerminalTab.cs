@@ -243,8 +243,7 @@ public sealed class TerminalTab : IDisposable
         }
         else
         {
-            // The Arc backend names its directions the other way round: its PreviousMatch walks down.
-            Backend.PreviousMatch();
+            Backend.NextMatch();
         }
 
         UpdateSearchSummary();
@@ -261,7 +260,7 @@ public sealed class TerminalTab : IDisposable
         }
         else
         {
-            Backend.NextMatch();
+            Backend.PreviousMatch();
         }
 
         UpdateSearchSummary();

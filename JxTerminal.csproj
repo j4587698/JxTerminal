@@ -39,15 +39,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AwAUI.Arc.Chat" Version="0.3.11" />
-    <PackageReference Include="AwAUI.Desktop.App" Version="0.3.32" />
-    <PackageReference Include="AwAUI.Markup" Version="0.3.32" />
-    <PackageReference Include="AwAUI.Tailwind" Version="0.3.32" />
-    <PackageReference Include="AwAUI.Arc" Version="0.3.11" />
+    <PackageReference Include="AwAUI.Arc.Chat" Version="0.4.0" />
+    <PackageReference Include="AwAUI.Desktop.App" Version="0.4.0" />
+    <PackageReference Include="AwAUI.Markup" Version="0.4.0" />
+    <PackageReference Include="AwAUI.Tailwind" Version="0.4.0" />
+    <PackageReference Include="AwAUI.Arc" Version="0.4.0" />
     <!-- Terminal emulator (VT parser, renderer, ConPTY / Unix PTY host) used for every session type. -->
-    <PackageReference Include="AwAUI.Arc.Terminal" Version="0.3.11" />
+    <PackageReference Include="AwAUI.Arc.Terminal" Version="0.4.0" />
     <!-- Debug only: Release builds and dotnet publish ship without DevTools; Program.cs mirrors this with #if DEBUG. -->
-    <PackageReference Include="AwAUI.DevTools" Version="0.3.32" Condition="'$(Configuration)' == 'Debug'" />
+    <PackageReference Include="AwAUI.DevTools" Version="0.4.0" Condition="'$(Configuration)' == 'Debug'" />
     <PackageReference Include="SSH.NET" Version="2026.0.1" />
     <PackageReference Include="System.IO.Ports" Version="11.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />

@@ -3,6 +3,7 @@
    (handled by Tab.ViewBackend) and file drop, plus the floating find widget and the disconnected overlay. *@
 @{
     var searchVisible = Tab.IsSearchVisible;
+    var themeThumb = SettingsStore.ToTermColor(ArcTheme.Tokens.ScrollbarThumb);
     UseEffect(() =>
     {
         if (searchVisible) UiThread.Post(() => ElementFocus.FocusTextInput(_searchBox.Current));
@@ -21,6 +22,7 @@
             <TerminalView Backend="@Tab.ViewBackend"
                           FillContainer="true"
                           ShowBorder="false"
+                          Padding="@TerminalPadding"
                           FontFamily="@Settings.FontFamily"
                           FontSize="@((float)Settings.FontSize)"
                           HoveredLink="@_hoveredLink.Value"
@@ -30,6 +32,11 @@
                           OnViewportSizeChanged="@OnViewportSizeChanged" />
         </ContextMenu>
     </div>
+
+    @* Arc paints a fixed white indicator inside its right padding. Replace only that gutter, without
+       changing the terminal grid or intercepting selection, wheel and file-drop events. *@
+    <AwAUI.UI.DrawingSurface @ref="_scrollbar" Class="absolute right-0 top-0 h-full pointer-events-none"
+                             Width="@TerminalPadding" Draw="ctx => DrawScrollbar(ctx, themeThumb)" />
 
     @if (searchVisible)
     {
@@ -90,12 +97,13 @@
 
     static LocalizationService L => LocalizationService.Instance;
 
-    // Mirrors TerminalView's defaults; its hit-testing is private, so link hover repeats it.
+    // TerminalView's hit-testing is private, so link hover repeats it.
     const float TerminalPadding = 8f;
     const double TerminalLineHeight = 1.25;
 
     readonly Ref<Element> _searchBox = new();
     readonly Ref<Element> _terminalHost = new();
+    readonly Ref<Element> _scrollbar = new();
     readonly State<IReadOnlyList<CellSpan>?> _hoveredLink = new(null);
     readonly State<string> _menuSelection = new("");
 
@@ -112,14 +120,37 @@
     protected override void OnMount()
     {
         FocusTerminal();
+        Tab.Backend.FrameChanged += OnFrameChanged;
         _root = Root;
         if (_root != null) _root.Input.PreviewPointerDown += OnPreviewPointerDown;
     }
 
     protected override void OnUnmount()
     {
+        Tab.Backend.FrameChanged -= OnFrameChanged;
         if (_root != null) _root.Input.PreviewPointerDown -= OnPreviewPointerDown;
         _root = null;
+    }
+
+    void OnFrameChanged(object? sender, EventArgs e) => (_scrollbar.Current as DrawingSurfaceElement)?.InvalidatePaint();
+
+    void DrawScrollbar(DrawingSurfacePaintContext ctx, TermColor themeThumb)
+    {
+        var frame = Tab.Backend.CaptureFrame();
+        var scroll = frame.Scrollbar;
+        if (scroll.TotalRows <= scroll.VisibleRows) return;
+
+        var bounds = ctx.ContentBox;
+        var background = frame.Palette.Background;
+        ctx.DrawingContext.FillRect(bounds, AwAUI.Color.FromRgb(background.R, background.G, background.B));
+
+        float track = bounds.Height - 8f;
+        if (track <= 0f) return;
+        float height = Math.Min(track, Math.Max(18f, track * scroll.VisibleRows / scroll.TotalRows));
+        float top = bounds.Top + 4f + (track - height) * scroll.Offset / (scroll.TotalRows - scroll.VisibleRows);
+        var thumb = TerminalPaletteMapper.ScrollbarThumb(background, themeThumb);
+        var rect = new AwAUI.Rect(bounds.Left + 1.5f, top, 5f, height);
+        ctx.DrawingContext.FillRoundRect(new AwAUI.RoundRect(rect, 2.5f), AwAUI.Color.FromRgb(thumb.R, thumb.G, thumb.B));
     }
 
     void FocusTerminal() => UiThread.Post(() => ElementFocus.FocusTerminalSurface(_terminalHost.Current));

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
+using AwA.Arc;
 using AwA.Arc.Terminal;
 using JxTerminal.Models;
 using JxTerminal.Services.Terminal;
@@ -92,6 +93,21 @@ public class TerminalInteractionTests
         Assert.AreEqual(15, TerminalInteraction.ZoomFontSize(14, 1));
         Assert.AreEqual(8, TerminalInteraction.ZoomFontSize(8, -1));
         Assert.AreEqual(48, TerminalInteraction.ZoomFontSize(60, -1));
+    }
+
+    [TestMethod]
+    [DataRow(ArcAppearance.Dark)]
+    [DataRow(ArcAppearance.Light)]
+    public void ScrollbarThumb_ContrastsWithTerminalEvenWhenThemesDiffer(ArcAppearance appearance)
+    {
+        var tokens = new ArcThemeState { Appearance = appearance }.ResolveTokens();
+        var themeThumb = SettingsStore.ToTermColor(tokens.ScrollbarThumb);
+        foreach (var scheme in TerminalColorSchemes.GetAllPresets())
+        {
+            var background = TerminalPaletteMapper.ToRgb(scheme.Background);
+            var thumb = TerminalPaletteMapper.ScrollbarThumb(background, themeThumb);
+            Assert.IsTrue(TerminalColorMath.ContrastRatio(thumb, background) >= 3.0, scheme.Name);
+        }
     }
 
     [TestMethod]

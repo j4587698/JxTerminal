@@ -30,6 +30,14 @@ public static class TerminalPaletteMapper
 
     public static TerminalRgb ToRgb(TermColor color) => new(color.R, color.G, color.B);
 
+    // The application theme and terminal scheme are independent. Check the composited color,
+    // not the opaque theme token, against the actual terminal background.
+    public static TerminalRgb ScrollbarThumb(TerminalRgb background, TermColor themeThumb)
+    {
+        var thumb = TerminalColorMath.Mix(background, ToRgb(themeThumb), themeThumb.A / 255.0);
+        return TerminalColorMath.EnsureContrast(thumb, background, 3.0);
+    }
+
     private static TermColor Blend(TermColor top, TermColor bottom)
     {
         if (top.A == 255) return top;

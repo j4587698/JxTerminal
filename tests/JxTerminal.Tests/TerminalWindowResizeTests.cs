@@ -21,17 +21,14 @@ public class TerminalWindowResizeTests
 #pragma warning restore CS0067
 
         public bool IsConnected { get; set; }
+        public Task ConnectAttempt { get; init; } = Task.CompletedTask;
         public int LastRows { get; private set; }
         public int LastCols { get; private set; }
         public int LastWidth { get; private set; }
         public int LastHeight { get; private set; }
         public int ResizeCallCount { get; private set; }
 
-        public Task ConnectAsync()
-        {
-            // Do not fire Connected synchronously to simulate real async network handshake
-            return Task.CompletedTask;
-        }
+        public Task ConnectAsync() => ConnectAttempt;
 
         public void Send(string data) { }
 
@@ -48,6 +45,12 @@ public class TerminalWindowResizeTests
         {
             IsConnected = true;
             Connected?.Invoke();
+        }
+
+        public void FireDisconnected()
+        {
+            IsConnected = false;
+            Disconnected?.Invoke();
         }
 
         public void Dispose() { }
@@ -86,6 +89,22 @@ public class TerminalWindowResizeTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(24)]
+    public void TerminalTab_WidthRoundTrip_PreservesVisibleAndHistoricalText(int extraLines)
+    {
+        using var tab = new TerminalTab(new FakeTerminalSession { IsConnected = true }, new TerminalSettings());
+        const string line = "1234567890-TAIL";
+        tab.Backend.Feed(line + new string('\n', extraLines));
+
+        tab.OnViewportSizeChanged(10, 24);
+        StringAssert.Contains(tab.ReadTerminalText(24), "-TAIL");
+
+        tab.OnViewportSizeChanged(80, 24);
+        StringAssert.Contains(tab.ReadTerminalText(24), line);
+    }
+
+    [TestMethod]
     public void TerminalTab_OnConnected_SynchronizesActualTerminalDimensions()
     {
         var session = new FakeTerminalSession { IsConnected = false };
@@ -101,6 +120,30 @@ public class TerminalWindowResizeTests
         Assert.AreEqual(45, session.LastRows);
         Assert.AreEqual(150, session.LastCols);
         Assert.IsTrue(tab.IsConnected);
+    }
+
+    [TestMethod]
+    public void TerminalTab_AbortedHandshakeDoesNotReportASessionDisconnect()
+    {
+        var handshake = new TaskCompletionSource();
+        var session = new FakeTerminalSession { ConnectAttempt = handshake.Task };
+        using var tab = new TerminalTab(session, new TerminalSettings());
+        var connectingStatus = tab.StatusMessage;
+
+        // First attempt stops while the user decides whether to trust the host.
+        session.FireDisconnected();
+        Assert.IsTrue(tab.IsConnecting);
+        Assert.AreEqual(connectingStatus, tab.StatusMessage);
+
+        session.FireConnected();
+        handshake.SetResult();
+        Assert.IsTrue(tab.IsConnected);
+        Assert.IsFalse(tab.ShowOverlay);
+        Assert.AreEqual("", tab.ReadTerminalText(0));
+
+        session.FireDisconnected();
+        Assert.IsTrue(tab.ShowOverlay);
+        StringAssert.Contains(tab.ReadTerminalText(0), $"[{tab.StatusMessage}]");
     }
 
     [TestMethod]
