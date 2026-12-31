@@ -1,0 +1,73 @@
+@* Processor details (usage, two-minute trend, cores and load) and the top processes table (kill / copy via
+   context menu). *@
+@{
+    var m = Monitor;
+    var s = m.Data;
+}
+<div class="flex flex-col gap-3">
+    <MonitorCard>
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-accent">
+                <Icon Document="@ArcIcons.Cpu" Size="18px" />
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <text class="truncate text-sm font-bold" title="@m.CpuModel">@m.CpuModel</text>
+                <text class="text-xs text-secondary">@L["Utilization"]</text>
+            </div>
+            <text class="@($"shrink-0 text-2xl font-bold {UsageClass(s.CpuUsage)}")">@($"{s.CpuUsage:0.0}%")</text>
+        </div>
+        <TrendChart Label="@L["CpuUsageTitle"]" Values="@m.CpuHistory" Tone="ChartTone.Accent" Height="64f" />
+        <div class="flex gap-3 rounded-control bg-surface-raised px-3 py-2.5">
+            <StatItem Label="@L["CoreCount"]" Value="@m.CpuCoreCount.ToString()" />
+            <StatItem Label="@L["ThreadCount"]" Value="@m.CpuThreadCount.ToString()" />
+            @if (s.CpuTemp > 0)
+            {
+                <StatItem Label="@L["Temperature"]" Value="@($"{s.CpuTemp:0.0}°C")" />
+            }
+        </div>
+        <div class="flex gap-3 rounded-control bg-surface-raised px-3 py-2.5">
+            <StatItem Label="@L["Load1"]" Value="@($"{s.Load1:0.00}")" />
+            <StatItem Label="@L["Load5"]" Value="@($"{s.Load5:0.00}")" />
+            <StatItem Label="@L["Load15"]" Value="@($"{s.Load15:0.00}")" />
+        </div>
+    </MonitorCard>
+
+    <MonitorCard Title="@L["TopProcesses"]" Icon="@ArcIcons.ListOrdered" Aside="@L["TopProcessesHint"]">
+        <div class="flex items-center gap-2 border-b border-border-subtle px-2 pb-1.5">
+            <text class="w-14 shrink-0 text-[11px] font-semibold text-muted">PID</text>
+            <text class="min-w-0 flex-1 text-[11px] font-semibold text-muted">@L["Name"]</text>
+            <text class="w-14 shrink-0 text-right text-[11px] font-semibold text-muted">CPU</text>
+            <text class="w-14 shrink-0 text-right text-[11px] font-semibold text-muted">@L["Memory"]</text>
+        </div>
+        <div class="flex flex-col">
+            @foreach (var process in s.TopProcesses)
+            {
+                <ContextMenu @key="process.Pid" Items="@ProcessMenu(process)">
+                    <div class="flex items-center gap-2 rounded-control px-2 py-1 hover:bg-surface-muted">
+                        <text class="w-14 shrink-0 text-xs text-muted">@process.Pid</text>
+                        <text class="min-w-0 flex-1 truncate text-xs" title="@process.Name">@process.Name</text>
+                        <text class="w-14 shrink-0 text-right text-xs font-semibold">@process.DisplayCpu</text>
+                        <text class="w-14 shrink-0 text-right text-xs text-secondary">@process.DisplayMem</text>
+                    </div>
+                </ContextMenu>
+            }
+        </div>
+    </MonitorCard>
+</div>
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static string UsageClass(double value) => value >= 90 ? "text-danger" : value >= 75 ? "text-warning" : "text-foreground";
+
+    IReadOnlyList<ArcMenuItem> ProcessMenu(ProcessInfo process) =>
+    [
+        new ArcMenuItem("kill", L["KillProcess"], Icon: ArcIcons.CircleX, OnClick: () => _ = Monitor.KillProcessAsync(process)),
+        new ArcMenuItem("force-kill", L["ForceKillProcess"], Icon: ArcIcons.Ban, Danger: true, OnClick: () => _ = Monitor.ForceKillProcessAsync(process)),
+        ArcMenuItem.Separator(),
+        new ArcMenuItem("copy-pid", L["CopyPid"], Icon: ArcIcons.Hash, OnClick: () => _ = SystemMonitor.CopyTextAsync(process.Pid.ToString())),
+        new ArcMenuItem("copy-name", L["CopyProcessName"], Icon: ArcIcons.Copy, OnClick: () => _ = SystemMonitor.CopyTextAsync(process.Name)),
+    ];
+}

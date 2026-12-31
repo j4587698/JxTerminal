@@ -1,0 +1,73 @@
+@* Settings: section navigation on the left, the selected section on the right. *@
+@{
+    var page = Store.SettingsPage;
+}
+<div class="flex h-full min-h-0 w-full flex-col">
+    <div class="flex items-center gap-2 border-b border-border px-5 py-3">
+        <div class="flex flex-col">
+            <text class="text-lg font-semibold">@L["Settings"]</text>
+            <text class="text-xs text-muted">@L["SettingsTip"]</text>
+        </div>
+    </div>
+
+    <div class="flex min-h-0 flex-1 flex-row">
+        <div class="flex w-[220px] shrink-0 flex-col gap-1 border-r border-border p-3">
+            @foreach (var section in UiIcons.SettingsSections)
+            {
+                <div @key="section.Tab" class="@SectionClass(page.Tab == section.Tab)" @onclick="() => page.Tab = section.Tab">
+                    <Icon Document="@section.Icon" Size="16px" />
+                    <text class="text-sm">@L[section.LabelKey]</text>
+                </div>
+            }
+        </div>
+
+        <div class="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <div class="flex max-w-[900px] flex-col gap-5 p-6">
+                @switch (page.Tab)
+                {
+                    case SettingsStore.TerminalTab:
+                        <TerminalSettingsSection Page="@page" />
+                        break;
+                    case SettingsStore.AiTab:
+                        <AiSettingsSection Page="@page" />
+                        break;
+                    case SettingsStore.ColorSchemeTab:
+                        <ColorSchemeSection Page="@page" />
+                        break;
+                    case SettingsStore.SyncTab:
+                        <SyncSection Sync="@page.Sync" />
+                        break;
+                    case SettingsStore.AboutTab:
+                        <AboutSection />
+                        break;
+                    default:
+                        <GeneralSettingsSection Page="@page" />
+                        break;
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (page.FontPicker is { } picker)
+    {
+        <FontPickerDialog Page="@page" Picker="@picker" />
+    }
+    @if (page.Sync.ChangePassword is { } draft)
+    {
+        <ChangePasswordDialog Sync="@page.Sync" Draft="@draft" />
+    }
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static string SectionClass(bool selected)
+    {
+        const string baseClass = "flex cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 transition-colors";
+        return selected
+            ? baseClass + " bg-accent-subtle text-accent"
+            : baseClass + " text-secondary hover:bg-surface-muted hover:text-foreground";
+    }
+}

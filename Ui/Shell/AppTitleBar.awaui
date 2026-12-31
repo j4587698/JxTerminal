@@ -1,0 +1,190 @@
+@using AwAUI.Platform
+@* Custom window title bar (the window uses WindowDecorations.ExtendClientArea): drag region with the app mark
+   and the active tab's title, plus Windows-style caption buttons. The caption buttons declare their window
+   regions so the OS keeps Snap Layouts on the maximize button. Hidden in full-screen mode. *@
+@if (!_fullScreen.Value)
+{
+    <div class="@BarClass" data-window-region="caption">
+        <div class="titlebar-brand">
+            <div class="titlebar-logo">
+                <Icon Document="@ArcIcons.Terminal" Size="12px" />
+            </div>
+        </div>
+        <text class="shrink-0 text-xs font-semibold">@L["AppName"]</text>
+        @if (Store.Terminals.SelectedTab is { } tab && Store.CurrentPage == Pages.Terminal)
+        {
+            <text class="titlebar-sep">/</text>
+            <text class="min-w-0 truncate text-xs text-secondary">@tab.Title</text>
+        }
+        <div class="min-w-4 flex-1"></div>
+        <div class="flex h-full shrink-0" data-window-region="client">
+            <AwAUI.UI.Button class="caption-btn" data-window-region="minimize" aria-label="@L["WindowMinimize"]" @onclick="Minimize">
+                <div class="glyph-min"></div>
+            </AwAUI.UI.Button>
+            <AwAUI.UI.Button class="caption-btn" data-window-region="maximize" aria-label="@L["WindowMaximize"]" @onclick="ToggleMaximize">
+                @if (_maximized.Value)
+                {
+                    <div class="glyph-restore">
+                        <div class="glyph-restore-back"></div>
+                        <div class="glyph-restore-front"></div>
+                    </div>
+                }
+                else
+                {
+                    <div class="glyph-max"></div>
+                }
+            </AwAUI.UI.Button>
+            <AwAUI.UI.Button class="caption-btn caption-close" data-window-region="close" aria-label="@L["Close"]" @onclick="CloseWindow">
+                <Icon Document="@ArcIcons.X" Size="16px" />
+            </AwAUI.UI.Button>
+        </div>
+    </div>
+}
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    readonly State<bool> _maximized = new(false);
+    readonly State<bool> _fullScreen = new(false);
+    readonly State<bool> _active = new(true);
+    Window? _window;
+
+    string BarClass => _active.Value ? "titlebar" : "titlebar titlebar-inactive";
+
+    protected override void OnMount()
+    {
+        _window = HostWindow;
+        if (_window == null) return;
+        _window.StateChanged += OnStateChanged;
+        _window.IsActiveChanged += OnActiveChanged;
+        OnStateChanged(_window);
+        _active.Value = _window.IsActive;
+    }
+
+    protected override void OnUnmount()
+    {
+        if (_window == null) return;
+        _window.StateChanged -= OnStateChanged;
+        _window.IsActiveChanged -= OnActiveChanged;
+        _window = null;
+    }
+
+    void OnStateChanged(Window window)
+    {
+        _maximized.Value = window.WindowState == WindowState.Maximized;
+        _fullScreen.Value = window.WindowState == WindowState.FullScreen;
+    }
+
+    void OnActiveChanged(Window window, bool active) => _active.Value = active;
+
+    void Minimize() => _window?.Minimize();
+    void ToggleMaximize() => _window?.ToggleMaximize();
+    void CloseWindow() => _window?.Close();
+}
+
+<style>
+    .titlebar {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 8px;
+        height: 36px;
+        padding-right: 0;
+        background-color: var(--arc-surface);
+        border-bottom: 1px solid var(--arc-border);
+        color: var(--arc-foreground);
+    }
+
+    .titlebar-inactive {
+        color: var(--arc-text-muted);
+    }
+
+    /* Same width as the navigation rail so the mark sits right above it. */
+    .titlebar-brand {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: 76px;
+        margin-right: -8px;
+    }
+
+    .titlebar-logo {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 5px;
+        background-color: var(--arc-accent);
+        color: var(--arc-accent-foreground);
+    }
+
+    .titlebar-sep {
+        flex-shrink: 0;
+        font-size: 12px;
+        color: var(--arc-text-muted);
+    }
+
+    .caption-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 46px;
+        height: 100%;
+        border: none;
+        border-radius: 0;
+        background-color: transparent;
+        color: var(--arc-text-secondary);
+        transition: background-color 120ms ease, color 120ms ease;
+    }
+
+    .caption-btn:hover {
+        background-color: var(--arc-surface-muted);
+        color: var(--arc-foreground);
+    }
+
+    .caption-close:hover {
+        background-color: #c42b1c;
+        color: #ffffff;
+    }
+
+    .glyph-min {
+        width: 10px;
+        height: 1px;
+        background-color: currentColor;
+    }
+
+    .glyph-max {
+        width: 10px;
+        height: 10px;
+        border: 1px solid currentColor;
+    }
+
+    .glyph-restore {
+        position: relative;
+        width: 10px;
+        height: 10px;
+    }
+
+    .glyph-restore-back {
+        position: absolute;
+        left: 2px;
+        top: 0;
+        width: 8px;
+        height: 8px;
+        border-top: 1px solid currentColor;
+        border-right: 1px solid currentColor;
+    }
+
+    .glyph-restore-front {
+        position: absolute;
+        left: 0;
+        top: 2px;
+        width: 8px;
+        height: 8px;
+        border: 1px solid currentColor;
+    }
+</style>

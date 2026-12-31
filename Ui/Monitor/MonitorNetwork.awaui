@@ -1,0 +1,53 @@
+@* Network throughput, latency, counters and listening ports. *@
+@{
+    var m = Monitor;
+    var s = m.Data;
+    var ports = s.ListeningPorts;
+}
+<div class="flex flex-col gap-3">
+    <MonitorCard Title="@L["NetworkTitle"]" Icon="@ArcIcons.Globe" Aside="@m.PingStatusDisplay">
+        <div class="flex gap-2">
+            <StatTile Label="@L["Download"]" Value="@s.NetworkDown" Caption="@m.NetTotalRecvDisplay"
+                      Icon="@ArcIcons.ArrowDown" ValueClass="text-success" />
+            <StatTile Label="@L["Upload"]" Value="@s.NetworkUp" Caption="@m.NetTotalSentDisplay"
+                      Icon="@ArcIcons.ArrowUp" ValueClass="text-accent" />
+        </div>
+        <div class="flex gap-3 rounded-control bg-surface-raised px-3 py-2.5">
+            <StatItem Label="@L["TcpConnections"]" Value="@s.TcpConnections.ToString()" />
+            <StatItem Label="@L["TotalPackets"]" Value="@s.TotalPacketsRecv.ToString()" />
+        </div>
+    </MonitorCard>
+
+    <MonitorCard Title="@L["ListeningPorts"]" Icon="@ArcIcons.Link2" Aside="@ports.Count.ToString()">
+        <div class="flex items-center gap-2 border-b border-border-subtle px-2 pb-1.5">
+            <text class="w-16 shrink-0 text-[11px] font-semibold text-muted">@L["PortColumn"]</text>
+            <text class="min-w-0 flex-1 text-[11px] font-semibold text-muted">@L["Address"]</text>
+            <text class="w-24 shrink-0 text-right text-[11px] font-semibold text-muted">@L["Process"]</text>
+        </div>
+        <div class="flex flex-col">
+            @for (var i = 0; i < ports.Count; i++)
+            {
+                var port = ports[i];
+                <ContextMenu @key="i" Items="@PortMenu(port)">
+                    <div class="flex items-center gap-2 rounded-control px-2 py-1 hover:bg-surface-muted">
+                        <text class="w-16 shrink-0 text-xs font-semibold">@port.Display</text>
+                        <text class="min-w-0 flex-1 truncate text-xs text-secondary" title="@port.LocalAddress">@port.LocalAddress</text>
+                        <text class="w-24 shrink-0 truncate text-right text-xs text-muted" title="@port.Process">@port.Process</text>
+                    </div>
+                </ContextMenu>
+            }
+        </div>
+    </MonitorCard>
+</div>
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static IReadOnlyList<ArcMenuItem> PortMenu(PortInfo port) =>
+    [
+        new ArcMenuItem("copy-port", L["CopyPort"], Icon: ArcIcons.Hash, OnClick: () => _ = SystemMonitor.CopyTextAsync(port.Port.ToString())),
+        new ArcMenuItem("copy-address", L["CopyAddress"], Icon: ArcIcons.Copy, OnClick: () => _ = SystemMonitor.CopyTextAsync(port.LocalAddress)),
+    ];
+}

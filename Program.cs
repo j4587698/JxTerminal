@@ -1,19 +1,14 @@
-using Avalonia;
 using System;
 using System.Threading.Tasks;
-#if DEBUG
-using LuminaUI.Diagnostics;
-#endif
+using AwA.Arc;
+using AwAUI.Desktop;
 
 namespace JxTerminal;
 
-sealed class Program
+public static class Program
 {
-    // Initialization code. Don't use any Avalonia, third-party APIs or any
-    // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
-    // yet and stuff might break.
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
         // Enable legacy code pages (GBK, GB18030, Big5, Shift-JIS, ...) used by the
         // configurable session encodings; without this they silently fall back to UTF-8.
@@ -21,53 +16,31 @@ sealed class Program
 
         // Surface background failures in the log instead of losing them silently.
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            JxTerminal.Services.AppLog.Error($"Unhandled: {e.ExceptionObject}");
+            Services.AppLog.Error($"Unhandled: {e.ExceptionObject}");
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            JxTerminal.Services.AppLog.Error($"Unobserved task: {e.Exception}");
+            Services.AppLog.Error($"Unobserved task: {e.Exception}");
             e.SetObserved();
         };
 
-        // If invoked with arguments (e.g. from bastion host or CLI), attempt to forward
-        // them to an existing running instance so they open as a new tab instead of a new window.
-        if (args is { Length: > 0 })
+        // If invoked with arguments (e.g. from a bastion host or the CLI), try to forward them to a
+        // running instance so they open as a new tab instead of a new window.
+        if (args is { Length: > 0 } && TryForwardToRunningInstance(args))
         {
-            var options = JxTerminal.Services.CommandLine.CommandLineParser.Parse(args);
-            if (options.HasConnection && !options.ForceNewWindow)
-            {
-                bool shouldReuse = options.ForceReuseWindow;
-                if (!shouldReuse)
-                {
-                    try
-                    {
-                        var settings = JxTerminal.Services.DataStore.LoadSettings();
-                        shouldReuse = settings.ReuseWindowForCommandLine;
-                    }
-                    catch
-                    {
-                        shouldReuse = true;
-                    }
-                }
-
-                if (shouldReuse)
-                {
-                    bool sent = JxTerminal.Services.CommandLine.SingleInstanceService
-                        .TrySendArgsToExistingInstanceAsync(args, timeoutMs: 1000)
-                        .GetAwaiter()
-                        .GetResult();
-
-                    if (sent)
-                    {
-                        // Successfully forwarded connection request to active instance.
-                        return;
-                    }
-                }
-            }
+            return 0;
         }
 
         try
         {
-            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            ArcControls.Register();
+            AwA.Arc.Terminal.ArcTerminalControls.Register();
+            return AwAppBuilder.Create()
+#if DEBUG
+                // DevTools only ships in Debug builds: F12 picks elements, Ctrl+Shift+I toggles the panel.
+                .UseDevToolsPanel()
+#endif
+                .UseArcTheme()
+                .Run<JxApp>(args);
         }
         catch (Exception ex)
         {
@@ -75,7 +48,7 @@ sealed class Program
             try
             {
                 System.IO.File.WriteAllText(
-                    System.IO.Path.Combine(JxTerminal.Services.PathConfig.AppDataRoot, "crash.log"),
+                    System.IO.Path.Combine(Services.PathConfig.AppDataRoot, "crash.log"),
                     ex.ToString());
             }
             catch { /* nothing more we can do */ }
@@ -83,14 +56,27 @@ sealed class Program
         }
     }
 
-    // Avalonia configuration, don't remove; also used by visual designer.
-    public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<App>()
-            .UsePlatformDetect()
-            .WithInterFont()
-#if DEBUG
-            .WithDeveloperTools()
-            .UseLuminaUIDiagnostics()
-#endif
-            .LogToTrace();
+    private static bool TryForwardToRunningInstance(string[] args)
+    {
+        var options = Services.CommandLine.CommandLineParser.Parse(args);
+        if (!options.HasConnection || options.ForceNewWindow) return false;
+
+        bool shouldReuse = options.ForceReuseWindow;
+        if (!shouldReuse)
+        {
+            try
+            {
+                shouldReuse = Services.DataStore.LoadSettings().ReuseWindowForCommandLine;
+            }
+            catch
+            {
+                shouldReuse = true;
+            }
+        }
+
+        return shouldReuse && Services.CommandLine.SingleInstanceService
+            .TrySendArgsToExistingInstanceAsync(args, timeoutMs: 1000)
+            .GetAwaiter()
+            .GetResult();
+    }
 }

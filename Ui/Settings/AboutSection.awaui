@@ -1,0 +1,31 @@
+@* About: version, description and the local data directory. *@
+<SettingsSection>
+    <div class="flex items-center gap-4 py-2">
+        <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-panel bg-accent text-accent-foreground">
+            <Icon Document="@ArcIcons.Terminal" Size="26px" />
+        </div>
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+            <div class="flex items-center gap-2">
+                <text class="text-xl font-semibold">@L["AppName"]</text>
+                <Badge Variant="BadgeVariant.Secondary">@($"v{SettingsStore.AppVersion}")</Badge>
+            </div>
+            <text class="text-sm text-secondary">@L["AboutDescription"]</text>
+        </div>
+    </div>
+</SettingsSection>
+
+<SettingsSection Title="@L["DataStorage"]" Icon="@ArcIcons.Database">
+    <div class="flex items-center gap-3 py-2.5">
+        <div class="min-w-0 flex-1 rounded-control border border-border bg-surface-muted px-3 py-2">
+            <text class="font-mono text-xs">@SettingsStore.AppDataDirectory</text>
+        </div>
+        <Button Variant="ButtonVariant.Secondary" @onclick="() => SettingsStore.OpenDataFolder()">
+            <Icon Document="@ArcIcons.FolderOpen" Size="16px" />
+            @L["OpenFolder"]
+        </Button>
+    </div>
+</SettingsSection>
+
+@code {
+    static LocalizationService L => LocalizationService.Instance;
+}

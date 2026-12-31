@@ -1,0 +1,131 @@
+@* One transfer in the transfer center: direction icon, status, progress and row actions. *@
+@{
+    var item = Item;
+    var status = item.Status;
+}
+<ContextMenu Items="@RowMenu">
+    <div class="flex items-center gap-3 rounded-panel border border-border bg-surface px-4 py-3">
+        <div class="@IconClass(status)">
+            <Icon Document="@DirectionIcon" Size="18px" />
+        </div>
+
+        <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div class="flex min-w-0 items-center gap-2">
+                <text class="min-w-0 truncate text-sm font-semibold" title="@item.FileName">@item.FileName</text>
+                @if (item.IsCompressed && !string.IsNullOrEmpty(item.CompressionFormat))
+                {
+                    <Badge Variant="BadgeVariant.Outline">@item.CompressionFormat</Badge>
+                }
+                <Badge Variant="@StatusVariant(status)" ShowDot="true">@TransferStore.StatusLabel(status)</Badge>
+                <div class="flex-1"></div>
+                <text class="shrink-0 text-xs text-muted">@item.SessionTarget</text>
+            </div>
+
+            <Progress Value="@item.ProgressPercentage"
+                      Indeterminate="@(status == TransferStatus.Running && item.TotalBytes <= 0)"
+                      Tone="@ProgressTone(status)"
+                      Size="ControlSize.Small" />
+
+            <div class="flex min-w-0 items-center gap-3">
+                <text class="min-w-0 flex-1 truncate text-xs text-muted" title="@PathLine">@PathLine</text>
+                @if (item.HasDirectorySummary)
+                {
+                    <text class="max-w-[280px] shrink-0 truncate text-xs text-secondary" title="@item.DirectoryTransferSummary">@item.DirectoryTransferSummary</text>
+                }
+                @if (status == TransferStatus.Running && !string.IsNullOrEmpty(item.DisplaySpeed))
+                {
+                    <text class="shrink-0 text-xs text-accent">@item.DisplaySpeed</text>
+                }
+                <text class="shrink-0 text-xs text-secondary">@item.DisplayProgress</text>
+                <text class="w-12 shrink-0 text-right text-xs font-semibold">@item.DisplayPercentage</text>
+            </div>
+
+            @if (status == TransferStatus.Failed && !string.IsNullOrEmpty(item.ErrorMessage))
+            {
+                <text class="truncate text-xs text-danger" title="@item.ErrorMessage">@item.ErrorMessage</text>
+            }
+        </div>
+
+        <div class="flex shrink-0 items-center gap-1">
+            <Tooltip Content="@L["OpenFolder"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => TransferStore.OpenLocalFolder(item)">
+                    <Icon Document="@ArcIcons.FolderOpen" Size="16px" />
+                </Button>
+            </Tooltip>
+            @if (item.CanRetry)
+            {
+                <Tooltip Content="@L["Retry"]">
+                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Store.Retry(item)">
+                        <Icon Document="@ArcIcons.RotateCw" Size="16px" />
+                    </Button>
+                </Tooltip>
+            }
+            @if (item.CanCancel)
+            {
+                <Tooltip Content="@L["Cancel"]">
+                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Store.Cancel(item)">
+                        <Icon Document="@ArcIcons.CircleX" Size="16px" />
+                    </Button>
+                </Tooltip>
+            }
+            <Tooltip Content="@L["Delete"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Store.Remove(item)">
+                    <Icon Document="@ArcIcons.Trash2" Size="16px" />
+                </Button>
+            </Tooltip>
+        </div>
+    </div>
+</ContextMenu>
+
+@code {
+    public TransferItem Item { get; set; } = null!;
+    public TransferStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    AwAUI.Svg.SvgDocument DirectionIcon => Item.IsDirectory
+        ? ArcIcons.Folder
+        : Item.Direction == TransferDirection.Upload ? ArcIcons.Upload : ArcIcons.Download;
+
+    string PathLine => Item.Direction == TransferDirection.Upload
+        ? $"{Item.LocalPath}  →  {Item.RemotePath}"
+        : $"{Item.RemotePath}  →  {Item.LocalPath}";
+
+    static string IconClass(TransferStatus status)
+    {
+        const string baseClass = "flex h-10 w-10 shrink-0 items-center justify-center rounded-control";
+        return status switch
+        {
+            TransferStatus.Completed => baseClass + " bg-success-subtle text-success",
+            TransferStatus.Failed => baseClass + " bg-danger-subtle text-danger",
+            TransferStatus.Canceled or TransferStatus.Queued => baseClass + " bg-surface-muted text-muted",
+            _ => baseClass + " bg-accent-subtle text-accent",
+        };
+    }
+
+    static BadgeVariant StatusVariant(TransferStatus status) => status switch
+    {
+        TransferStatus.Running => BadgeVariant.Accent,
+        TransferStatus.Completed => BadgeVariant.Success,
+        TransferStatus.Failed => BadgeVariant.Danger,
+        TransferStatus.Canceled => BadgeVariant.Warning,
+        _ => BadgeVariant.Secondary,
+    };
+
+    static ProgressTone ProgressTone(TransferStatus status) => status switch
+    {
+        TransferStatus.Completed => AwA.Arc.ProgressTone.Success,
+        TransferStatus.Failed => AwA.Arc.ProgressTone.Danger,
+        TransferStatus.Canceled => AwA.Arc.ProgressTone.Warning,
+        _ => AwA.Arc.ProgressTone.Accent,
+    };
+
+    IReadOnlyList<ArcMenuItem> RowMenu =>
+    [
+        new ArcMenuItem("open", L["OpenFolder"], Icon: ArcIcons.FolderOpen, OnClick: () => TransferStore.OpenLocalFolder(Item)),
+        new ArcMenuItem("retry", L["Retry"], Icon: ArcIcons.RotateCw, IsEnabled: Item.CanRetry, OnClick: () => Store.Retry(Item)),
+        new ArcMenuItem("cancel", L["Cancel"], Icon: ArcIcons.CircleX, IsEnabled: Item.CanCancel, OnClick: () => Store.Cancel(Item)),
+        ArcMenuItem.Separator(),
+        new ArcMenuItem("remove", L["Delete"], Icon: ArcIcons.Trash2, Danger: true, OnClick: () => Store.Remove(Item)),
+    ];
+}

@@ -1,8 +1,6 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using Material.Icons;
 
 namespace JxTerminal.Models;
 
@@ -21,89 +19,56 @@ public enum TransferStatus
     Canceled
 }
 
-public partial class TransferItem : ObservableObject
+public class TransferItem : ReactiveModel
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    [ObservableProperty] private string _fileName = string.Empty;
-    [ObservableProperty] private string _localPath = string.Empty;
-    [ObservableProperty] private string _remotePath = string.Empty;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IconKind))]
+    private string _fileName = string.Empty;
+    public string FileName { get { Track(); return _fileName; } set => Set(ref _fileName, value); }
+    private string _localPath = string.Empty;
+    public string LocalPath { get { Track(); return _localPath; } set => Set(ref _localPath, value); }
+    private string _remotePath = string.Empty;
+    public string RemotePath { get { Track(); return _remotePath; } set => Set(ref _remotePath, value); }
     private TransferDirection _direction;
+    public TransferDirection Direction { get { Track(); return _direction; } set => Set(ref _direction, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplaySpeed))]
-    [NotifyPropertyChangedFor(nameof(CanCancel))]
-    [NotifyPropertyChangedFor(nameof(CanRetry))]
-    [NotifyPropertyChangedFor(nameof(IsRunning))]
-    [NotifyPropertyChangedFor(nameof(IsCompleted))]
-    [NotifyPropertyChangedFor(nameof(IsFailed))]
-    [NotifyPropertyChangedFor(nameof(IsQueued))]
-    [NotifyPropertyChangedFor(nameof(IsCanceled))]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(DirectoryTransferSummary))]
-    [NotifyPropertyChangedFor(nameof(DirectorySubStatus))]
-    [NotifyPropertyChangedFor(nameof(HasDirectorySummary))]
     private TransferStatus _status = TransferStatus.Queued;
+    public TransferStatus Status { get { Track(); return _status; } set => Set(ref _status, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ProgressPercentage))]
-    [NotifyPropertyChangedFor(nameof(DisplayProgress))]
-    [NotifyPropertyChangedFor(nameof(DisplayPercentage))]
     private long _totalBytes;
+    public long TotalBytes { get { Track(); return _totalBytes; } set => Set(ref _totalBytes, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ProgressPercentage))]
-    [NotifyPropertyChangedFor(nameof(DisplayProgress))]
-    [NotifyPropertyChangedFor(nameof(DisplayPercentage))]
     private long _transferredBytes;
+    public long TransferredBytes { get { Track(); return _transferredBytes; } set => Set(ref _transferredBytes, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplaySpeed))]
     private double _speedBytesPerSec;
+    public double SpeedBytesPerSec { get { Track(); return _speedBytesPerSec; } set => Set(ref _speedBytesPerSec, value); }
 
-    [ObservableProperty] private string _errorMessage = string.Empty;
-    [ObservableProperty] private string _sessionTarget = string.Empty;
-    [ObservableProperty] private DateTime _startTime = DateTime.Now;
+    private string _errorMessage = string.Empty;
+    public string ErrorMessage { get { Track(); return _errorMessage; } set => Set(ref _errorMessage, value); }
+    private string _sessionTarget = string.Empty;
+    public string SessionTarget { get { Track(); return _sessionTarget; } set => Set(ref _sessionTarget, value); }
+    private DateTime _startTime = DateTime.Now;
+    public DateTime StartTime { get { Track(); return _startTime; } set => Set(ref _startTime, value); }
 
     // Folder and compression aggregate states
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IconKind))]
-    [NotifyPropertyChangedFor(nameof(DirectoryTransferSummary))]
-    [NotifyPropertyChangedFor(nameof(DirectorySubStatus))]
-    [NotifyPropertyChangedFor(nameof(HasDirectorySummary))]
     private bool _isDirectory;
+    public bool IsDirectory { get { Track(); return _isDirectory; } set => Set(ref _isDirectory, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DirectoryTransferSummary))]
-    [NotifyPropertyChangedFor(nameof(DirectorySubStatus))]
-    [NotifyPropertyChangedFor(nameof(HasDirectorySummary))]
     private bool _isCompressed;
+    public bool IsCompressed { get { Track(); return _isCompressed; } set => Set(ref _isCompressed, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DirectoryTransferSummary))]
-    [NotifyPropertyChangedFor(nameof(DirectorySubStatus))]
-    [NotifyPropertyChangedFor(nameof(HasDirectorySummary))]
     private string _compressionFormat = string.Empty; // "tar.gz", "zip"
+    public string CompressionFormat { get { Track(); return _compressionFormat; } set => Set(ref _compressionFormat, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DirectoryTransferSummary))]
-    [NotifyPropertyChangedFor(nameof(DirectorySubStatus))]
-    [NotifyPropertyChangedFor(nameof(HasDirectorySummary))]
     private int _totalFiles;
+    public int TotalFiles { get { Track(); return _totalFiles; } set => Set(ref _totalFiles, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DirectoryTransferSummary))]
-    [NotifyPropertyChangedFor(nameof(DirectorySubStatus))]
-    [NotifyPropertyChangedFor(nameof(HasDirectorySummary))]
     private int _transferredFiles;
+    public int TransferredFiles { get { Track(); return _transferredFiles; } set => Set(ref _transferredFiles, value); }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DirectoryTransferSummary))]
-    [NotifyPropertyChangedFor(nameof(DirectorySubStatus))]
-    [NotifyPropertyChangedFor(nameof(HasDirectorySummary))]
     private string _currentSubFileName = string.Empty;
+    public string CurrentSubFileName { get { Track(); return _currentSubFileName; } set => Set(ref _currentSubFileName, value); }
 
     public CancellationTokenSource? Cts { get; set; }
     public Func<CancellationToken, IProgress<long>, Task>? WorkerAction { get; set; }
@@ -208,21 +173,6 @@ public partial class TransferItem : ObservableObject
     /// <summary>Retry only makes sense after a failure or cancellation.</summary>
     public bool CanRetry => Status is TransferStatus.Failed or TransferStatus.Canceled;
 
-    public MaterialIconKind IconKind
-    {
-        get
-        {
-            if (IsDirectory)
-            {
-                return Direction == TransferDirection.Upload
-                    ? MaterialIconKind.FolderUpload
-                    : MaterialIconKind.FolderDownload;
-            }
-            return Direction == TransferDirection.Upload
-                ? MaterialIconKind.Upload
-                : MaterialIconKind.Download;
-        }
-    }
 
     public static string FormatSize(long bytes)
     {

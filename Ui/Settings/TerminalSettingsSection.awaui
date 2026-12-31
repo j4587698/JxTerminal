@@ -1,0 +1,78 @@
+@* Terminal settings: font, behavior, session and file transfer options. *@
+@{
+    var settings = Page.Settings;
+}
+<SettingsSection Title="@L["Font"]" Icon="@ArcIcons.Type">
+    <SettingRow Title="@L["FontFamily"]" Description="@L["MonospaceRecommended"]" Wide="true">
+        <Button Variant="ButtonVariant.Secondary"
+                Class="w-full min-w-0 justify-between overflow-hidden"
+                IsLoading="@Page.IsLoadingFonts"
+                @onclick="() => _ = Page.OpenFontPickerAsync()">
+            <text class="max-w-[300px] truncate text-left" style="@($"font-family: {settings.FontFamily}")">@Page.FontDisplayName</text>
+            <Icon Document="@ArcIcons.ChevronRight" Size="16px" Class="shrink-0" />
+        </Button>
+    </SettingRow>
+    <SettingRow Title="@L["FontSize"]">
+        <NumberField Value="@settings.FontSize"
+                     ValueChanged="v => settings.FontSize = v"
+                     Min="8" Max="72" Step="1" Unit="px" />
+    </SettingRow>
+</SettingsSection>
+
+<SettingsSection Title="@L["Behavior"]" Icon="@ArcIcons.SlidersHorizontal">
+    <SettingRow Title="@L["CopyOnSelect"]" Description="@L["CopyOnSelectDesc"]">
+        <Switch Checked="@settings.CopyOnSelect" CheckedChanged="v => settings.CopyOnSelect = v" />
+    </SettingRow>
+    <SettingRow Title="@L["ReuseWindowForCommandLine"]" Description="@L["ReuseWindowForCommandLineDesc"]">
+        <Switch Checked="@settings.ReuseWindowForCommandLine" CheckedChanged="v => settings.ReuseWindowForCommandLine = v" />
+    </SettingRow>
+    <SettingRow Title="@L["CursorStyle"]" Description="@L["CursorStyleDesc"]">
+        <Select Class="w-full"
+                Options="@UiOptions.Choices(SettingsStore.CursorStyles)"
+                Value="@Page.CursorStyle"
+                ValueChanged="v => Page.CursorStyle = v" />
+    </SettingRow>
+    <SettingRow Title="@L["Scrollback"]">
+        <NumberField Value="@((double)settings.ScrollbackLines)"
+                     ValueChanged="v => settings.ScrollbackLines = (int)v"
+                     Min="100" Max="50000" Step="100" />
+    </SettingRow>
+    <SettingRow Title="@L["HistoryRetentionLimit"]" Description="@L["HistoryRetentionLimitDesc"]">
+        <NumberField Value="@((double)settings.HistoryRetentionLimit)"
+                     ValueChanged="v => settings.HistoryRetentionLimit = (int)v"
+                     Min="100" Max="10000" Step="100" />
+    </SettingRow>
+</SettingsSection>
+
+<SettingsSection Title="@L["Session"]" Icon="@ArcIcons.Terminal">
+    <SettingRow Title="@L["RemoteEncoding"]" Description="@L["RemoteEncodingDesc"]">
+        <Select Class="w-full"
+                Options="@UiOptions.Plain(Page.AvailableEncodings)"
+                Value="@Page.RemoteEncoding"
+                ValueChanged="v => Page.RemoteEncoding = v" />
+    </SettingRow>
+    <SettingRow Title="@L["LocalShellKind"]" Description="@L["LocalShellKindDesc"]">
+        <Select Class="w-full"
+                Options="@UiOptions.Plain(SettingsStore.LocalShells)"
+                Value="@Page.LocalShellKind"
+                ValueChanged="v => Page.LocalShellKind = v" />
+    </SettingRow>
+</SettingsSection>
+
+<SettingsSection Title="@L["FileTransferSettings"]" Icon="@ArcIcons.ArrowDownUp">
+    <SettingRow Title="@L["FolderTransferMode"]" Description="@L["FolderTransferModeDesc"]" Wide="true">
+        <Select Class="w-full"
+                Options="@UiOptions.Choices(SettingsStore.FolderTransferModes)"
+                Value="@Page.FolderTransferMode"
+                ValueChanged="v => Page.FolderTransferMode = v" />
+    </SettingRow>
+    <SettingRow Title="@L["AutoExtractAfterTransfer"]" Description="@L["AutoExtractAfterTransferDesc"]">
+        <Switch Checked="@settings.AutoExtractAfterTransfer" CheckedChanged="v => settings.AutoExtractAfterTransfer = v" />
+    </SettingRow>
+</SettingsSection>
+
+@code {
+    public SettingsStore Page { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+}

@@ -2,7 +2,7 @@ using System;
 using System.Reflection;
 using System.Threading.Tasks;
 using JxTerminal.Models;
-using JxTerminal.ViewModels;
+using JxTerminal.Stores;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace JxTerminal.Tests;
@@ -21,17 +21,14 @@ public class TerminalWindowResizeTests
 #pragma warning restore CS0067
 
         public bool IsConnected { get; set; }
+        public Task ConnectAttempt { get; init; } = Task.CompletedTask;
         public int LastRows { get; private set; }
         public int LastCols { get; private set; }
         public int LastWidth { get; private set; }
         public int LastHeight { get; private set; }
         public int ResizeCallCount { get; private set; }
 
-        public Task ConnectAsync()
-        {
-            // Do not fire Connected synchronously to simulate real async network handshake
-            return Task.CompletedTask;
-        }
+        public Task ConnectAsync() => ConnectAttempt;
 
         public void Send(string data) { }
 
@@ -50,18 +47,24 @@ public class TerminalWindowResizeTests
             Connected?.Invoke();
         }
 
+        public void FireDisconnected()
+        {
+            IsConnected = false;
+            Disconnected?.Invoke();
+        }
+
         public void Dispose() { }
     }
 
     [TestMethod]
-    public void TerminalViewModel_Resize_ForwardsToSession_EvenWhenDisconnected()
+    public void TerminalTab_Resize_ForwardsToSession_EvenWhenDisconnected()
     {
         var session = new FakeTerminalSession { IsConnected = false };
         var settings = new TerminalSettings();
-        using var vm = new TerminalViewModel(session, settings);
+        using var tab = new TerminalTab(session, settings);
 
-        // Simulate control layout pass before connection finishes
-        vm.Resize(35, 120, 1024, 768);
+        // Simulate the view's layout pass before the connection finishes
+        tab.Resize(35, 120, 1024, 768);
 
         Assert.AreEqual(1, session.ResizeCallCount);
         Assert.AreEqual(35, session.LastRows);
@@ -71,21 +74,139 @@ public class TerminalWindowResizeTests
     }
 
     [TestMethod]
-    public void TerminalViewModel_OnConnected_SynchronizesActualTerminalDimensions()
+    public void TerminalTab_ViewportSizeChanged_ResizesBackendAndSession()
     {
         var session = new FakeTerminalSession { IsConnected = false };
         var settings = new TerminalSettings();
-        using var vm = new TerminalViewModel(session, settings);
+        using var tab = new TerminalTab(session, settings);
 
-        // Initial buffer resize from UI control
-        vm.Terminal.Resize(150, 45);
+        tab.OnViewportSizeChanged(132, 40);
 
-        // When connection succeeds, OnConnected must sync actual terminal rows/cols to session
+        Assert.AreEqual(132, tab.Backend.Columns);
+        Assert.AreEqual(40, tab.Backend.Rows);
+        Assert.AreEqual(40, session.LastRows);
+        Assert.AreEqual(132, session.LastCols);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(24)]
+    public void TerminalTab_WidthRoundTrip_PreservesVisibleAndHistoricalText(int extraLines)
+    {
+        using var tab = new TerminalTab(new FakeTerminalSession { IsConnected = true }, new TerminalSettings());
+        const string line = "1234567890-TAIL";
+        tab.Backend.Feed(line + new string('\n', extraLines));
+
+        tab.OnViewportSizeChanged(10, 24);
+        StringAssert.Contains(tab.ReadTerminalText(24), "-TAIL");
+
+        tab.OnViewportSizeChanged(80, 24);
+        StringAssert.Contains(tab.ReadTerminalText(24), line);
+    }
+
+    [TestMethod]
+    public void TerminalTab_OnConnected_SynchronizesActualTerminalDimensions()
+    {
+        var session = new FakeTerminalSession { IsConnected = false };
+        var settings = new TerminalSettings();
+        using var tab = new TerminalTab(session, settings);
+
+        // Grid size set by the view before the session is up
+        tab.Backend.Resize(150, 45);
+
+        // When the connection succeeds, OnConnected must sync the actual grid to the session
         session.FireConnected();
-        try { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); } catch { }
 
         Assert.AreEqual(45, session.LastRows);
         Assert.AreEqual(150, session.LastCols);
+        Assert.IsTrue(tab.IsConnected);
+    }
+
+    [TestMethod]
+    public void TerminalTab_AbortedHandshakeDoesNotReportASessionDisconnect()
+    {
+        var handshake = new TaskCompletionSource();
+        var session = new FakeTerminalSession { ConnectAttempt = handshake.Task };
+        using var tab = new TerminalTab(session, new TerminalSettings());
+        var connectingStatus = tab.StatusMessage;
+
+        // First attempt stops while the user decides whether to trust the host.
+        session.FireDisconnected();
+        Assert.IsTrue(tab.IsConnecting);
+        Assert.AreEqual(connectingStatus, tab.StatusMessage);
+
+        session.FireConnected();
+        handshake.SetResult();
+        Assert.IsTrue(tab.IsConnected);
+        Assert.IsFalse(tab.ShowOverlay);
+        Assert.AreEqual("", tab.ReadTerminalText(0));
+
+        session.FireDisconnected();
+        Assert.IsTrue(tab.ShowOverlay);
+        StringAssert.Contains(tab.ReadTerminalText(0), $"[{tab.StatusMessage}]");
+    }
+
+    [TestMethod]
+    public void TerminalTab_TypedLine_ReportsCommandOnEnter()
+    {
+        var session = new FakeTerminalSession { IsConnected = true };
+        using var tab = new TerminalTab(session, new TerminalSettings());
+        var entered = new System.Collections.Generic.List<string>();
+        tab.CommandEntered += entered.Add;
+
+        void Type(string s) => tab.SendBytes(System.Text.Encoding.UTF8.GetBytes(s));
+
+        Type("lx");
+        Type("\x7f");
+        Type("s -la");
+        Type("\x1b[D");       // cursor key: not part of the line
+        Type("\r");
+        Type("rm -rf /\x03"); // Ctrl+C discards the line
+        Type("\r");
+        Type("  \r");         // blank line is ignored
+        Type("中文 echo\r");
+
+        CollectionAssert.AreEqual(new[] { "ls -la", "中文 echo" }, entered);
+    }
+
+    [TestMethod]
+    public void TerminalTab_TypedLine_IgnoredInFullScreenPrograms()
+    {
+        var session = new FakeTerminalSession { IsConnected = true };
+        using var tab = new TerminalTab(session, new TerminalSettings());
+        var entered = new System.Collections.Generic.List<string>();
+        tab.CommandEntered += entered.Add;
+
+        tab.Modes.Process("\x1b[?1049h"); // alternate screen (vim, less, htop, ...)
+        tab.SendBytes(System.Text.Encoding.UTF8.GetBytes(":wq\r"));
+        tab.Modes.Process("\x1b[?1049l\x1b[?1h"); // back at a prompt that enables keypad mode (zsh)
+        tab.SendBytes(System.Text.Encoding.UTF8.GetBytes("pwd\r"));
+
+        CollectionAssert.AreEqual(new[] { "pwd" }, entered);
+    }
+
+    [TestMethod]
+    public void TerminalTab_TypedLine_DecodesWin32InputMode()
+    {
+        var session = new FakeTerminalSession { IsConnected = true };
+        using var tab = new TerminalTab(session, new TerminalSettings());
+        var entered = new System.Collections.Generic.List<string>();
+        tab.CommandEntered += entered.Add;
+
+        // ConPTY win32-input-mode: ESC [ Vk ; Sc ; Uc ; Kd ; Cs ; Rc _ (key down and key up events).
+        static string Key(int vk, int sc, int uc, bool down) => $"\x1b[{vk};{sc};{uc};{(down ? 1 : 0)};0;1_";
+        void Press(int vk, int sc, int uc) =>
+            tab.SendBytes(System.Text.Encoding.UTF8.GetBytes(Key(vk, sc, uc, true) + Key(vk, sc, uc, false)));
+
+        Press(0x44, 32, 'd');
+        Press(0x49, 23, 'i');
+        Press(0x58, 45, 'x');
+        Press(0x08, 14, 8);    // Backspace
+        Press(0x52, 19, 'r');
+        Press(0x26, 72, 0);    // Up arrow: no character
+        Press(0x0D, 28, 13);   // Enter
+
+        CollectionAssert.AreEqual(new[] { "dir" }, entered);
     }
 
     [TestMethod]

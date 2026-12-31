@@ -1,214 +1,115 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
-using Avalonia.Controls;
-using Avalonia.Layout;
-using LuminaUI.Controls;
+using AwAUI.UI;
 
 namespace JxTerminal.Services.Dialog;
 
+public enum DialogKind
+{
+    Message,
+    Confirm,
+    Input,
+}
+
+/// <summary>One pending dialog; rendered by <c>DialogHost.awaui</c> and completed by its buttons.</summary>
+public sealed class DialogRequest
+{
+    private readonly Action<DialogRequest, object?> _complete;
+
+    internal DialogRequest(DialogKind kind, string title, string message, Action<DialogRequest, object?> complete)
+    {
+        Kind = kind;
+        Title = title;
+        Message = message;
+        _complete = complete;
+    }
+
+    public DialogKind Kind { get; }
+    public string Title { get; }
+    public string Message { get; }
+    public string? ConfirmText { get; init; }
+    public bool Danger { get; init; }
+    public bool IsPassword { get; init; }
+
+    /// <summary>Text typed into an input dialog.</summary>
+    public State<string> Input { get; } = new("");
+
+    /// <summary>Accepts the dialog (OK / confirm / submit).</summary>
+    public void Accept() => _complete(this, Kind == DialogKind.Input ? Input.Peek() : true);
+
+    /// <summary>Dismisses the dialog (cancel button, Escape, outside click).</summary>
+    public void Dismiss() => _complete(this, null);
+}
+
 /// <summary>
-/// Default implementation of IDialogService that renders modal dialogs using LuminaDialog.
+/// Reactive dialog store. Dialogs stack: a prompt raised while another dialog is open renders on top
+/// and the one below resumes when it closes. Every entry point is safe to call from any thread.
 /// </summary>
 public class DialogService : IDialogService
 {
-    private static IDialogService? _instance;
-    public static IDialogService Instance => _instance ??= new DialogService();
+    private static DialogService? _instance;
+    public static DialogService Instance => _instance ??= new DialogService();
 
-    private Action<Control, string?>? _showDialogAction;
-    private Action? _closeDialogAction;
+    private readonly State<IReadOnlyList<DialogRequest>> _requests = new(Array.Empty<DialogRequest>());
+    private readonly Dictionary<DialogRequest, Action<object?>> _completions = new();
 
-    public void RegisterDialogHost(Action<Control, string?> showDialogAction, Action closeDialogAction)
+    /// <summary>Open dialogs, bottom to top.</summary>
+    public IReadOnlyList<DialogRequest> Requests => _requests.Value;
+
+    private Task<object?> Push(DialogRequest request)
     {
-        _showDialogAction = showDialogAction;
-        _closeDialogAction = closeDialogAction;
+        var tcs = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        UiThread.Run(() =>
+        {
+            _completions[request] = r => tcs.TrySetResult(r);
+            var list = new List<DialogRequest>(_requests.Peek()) { request };
+            _requests.Value = list;
+        });
+        return tcs.Task;
     }
 
-    public void ShowDialog(Control content, string? title = null)
+    private void Complete(DialogRequest request, object? result)
     {
-        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        UiThread.Run(() =>
         {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => ShowDialog(content, title));
-            return;
-        }
-
-        if (_showDialogAction != null)
-        {
-            _showDialogAction(content, title);
-        }
-        else
-        {
-            ViewModels.MainWindowViewModel.Instance?.ShowDialog(content, title);
-        }
+            if (!_completions.Remove(request, out var complete)) return;
+            var list = new List<DialogRequest>(_requests.Peek());
+            list.Remove(request);
+            _requests.Value = list;
+            complete(result);
+        });
     }
 
     public void CloseDialog()
     {
-        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        UiThread.Run(() =>
         {
-            Avalonia.Threading.Dispatcher.UIThread.Post(CloseDialog);
-            return;
-        }
-
-        if (_closeDialogAction != null)
-        {
-            _closeDialogAction();
-        }
-        else
-        {
-            ViewModels.MainWindowViewModel.Instance?.CloseDialog();
-        }
+            var list = _requests.Peek();
+            if (list.Count > 0) list[^1].Dismiss();
+        });
     }
 
     public void ShowMessage(string title, string message)
     {
-        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
-        {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => ShowMessage(title, message));
-            return;
-        }
-
-        var panel = new StackPanel
-        {
-            Spacing = 16,
-            MinWidth = 300,
-            MaxWidth = 440
-        };
-        panel.Children.Add(new TextBlock
-        {
-            Text = message,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            LineHeight = 20
-        });
-        var confirm = new Button
-        {
-            Content = LocalizationService.Instance["Confirm"],
-            Classes = { "Primary" },
-            HorizontalAlignment = HorizontalAlignment.Right,
-            IsDefault = true
-        };
-        confirm.Click += (_, _) => CloseDialog();
-        panel.Children.Add(confirm);
-
-        ShowDialog(panel, title);
+        _ = Push(new DialogRequest(DialogKind.Message, title, message, Complete));
     }
 
-    public Task<bool> ShowConfirmAsync(string title, string message, string? confirmText = null, bool danger = false)
+    public async Task<bool> ShowConfirmAsync(string title, string message, string? confirmText = null, bool danger = false)
     {
-        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        var result = await Push(new DialogRequest(DialogKind.Confirm, title, message, Complete)
         {
-            return Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ShowConfirmAsync(title, message, confirmText, danger));
-        }
-
-        var tcs = new TaskCompletionSource<bool>();
-        var l = LocalizationService.Instance;
-        var btnText = string.IsNullOrWhiteSpace(confirmText) ? l["Confirm"] : confirmText;
-
-        var confirm = new Button
-        {
-            Content = btnText,
-            Classes = { danger ? "Danger" : "Primary" }
-        };
-        var cancel = new Button
-        {
-            Content = l["Cancel"],
-            Classes = { "Ghost" }
-        };
-
-        confirm.Click += (_, _) => { tcs.TrySetResult(true); CloseDialog(); };
-        cancel.Click += (_, _) => { tcs.TrySetResult(false); CloseDialog(); };
-
-        var panel = new StackPanel
-        {
-            Spacing = 16,
-            MinWidth = 320,
-            MaxWidth = 460
-        };
-        panel.Children.Add(new TextBlock
-        {
-            Text = message,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            LineHeight = 20
+            ConfirmText = confirmText,
+            Danger = danger,
         });
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(confirm);
-        panel.Children.Add(buttons);
-
-        ShowDialog(panel, title);
-        return tcs.Task;
+        return result is true;
     }
 
-    public Task<string?> ShowInputAsync(string title, string message, bool isPassword = false, string? defaultValue = null)
+    public async Task<string?> ShowInputAsync(string title, string message, bool isPassword = false, string? defaultValue = null)
     {
-        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
-        {
-            return Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ShowInputAsync(title, message, isPassword, defaultValue));
-        }
-
-        var tcs = new TaskCompletionSource<string?>();
-        var l = LocalizationService.Instance;
-
-        var input = new TextBox
-        {
-            PlaceholderText = message,
-            Text = defaultValue ?? string.Empty
-        };
-        if (isPassword) input.PasswordChar = '\u25cf';
-
-        void Complete(string? result)
-        {
-            tcs.TrySetResult(result);
-            CloseDialog();
-        }
-
-        var confirm = new Button
-        {
-            Content = l["Confirm"],
-            Classes = { "Primary" },
-            IsDefault = true
-        };
-        confirm.Click += (_, _) => Complete(input.Text ?? string.Empty);
-
-        var cancel = new Button
-        {
-            Content = l["Cancel"],
-            Classes = { "Ghost" },
-            IsCancel = true
-        };
-        cancel.Click += (_, _) => Complete(null);
-
-        var panel = new StackPanel
-        {
-            Spacing = 16,
-            MinWidth = 320,
-            MaxWidth = 460
-        };
-        panel.Children.Add(new TextBlock
-        {
-            Text = message,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            LineHeight = 20
-        });
-        panel.Children.Add(input);
-
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(confirm);
-        panel.Children.Add(buttons);
-
-        ShowDialog(panel, title);
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => input.Focus(), Avalonia.Threading.DispatcherPriority.Input);
-        return tcs.Task;
+        var request = new DialogRequest(DialogKind.Input, title, message, Complete) { IsPassword = isPassword };
+        request.Input.Value = defaultValue ?? string.Empty;
+        return await Push(request) as string;
     }
 
     public Task<string?> ShowPasswordAsync(string title, string message)

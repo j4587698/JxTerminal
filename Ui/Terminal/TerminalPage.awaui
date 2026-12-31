@@ -1,0 +1,153 @@
+@* Open sessions: tab strip plus the active tab's terminal. Only the active tab's view is mounted; every
+   tab keeps its own backend, so switching tabs never loses screen contents or scrollback. *@
+@{
+    var terminals = Store.Terminals;
+    var selected = terminals.SelectedTab;
+}
+@if (!terminals.HasTabs)
+{
+    <div class="flex h-full w-full items-center justify-center bg-background p-8">
+        <EmptyState Icon="@ArcIcons.Terminal"
+                    Title="@L["NoOpenConnections"]"
+                    Description="@L["NoOpenConnectionsHint"]"
+                    ActionLabel="@L["NewTab"]"
+                    OnAction="() => Store.Navigate(Pages.HostList)" />
+    </div>
+}
+else
+{
+    <div class="flex h-full min-h-0 w-full flex-col">
+        <div class="flex shrink-0 items-center gap-1 border-b border-border bg-surface px-2 py-1.5">
+            <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+                @foreach (var tab in terminals.Tabs)
+                {
+                    <ContextMenu @key="tab.Id" Items="@TabMenu(tab)">
+                        <div class="@TabClass(tab)"
+                             @onclick="() => terminals.SelectedTab = tab"
+                             @onpointerup="e => OnTabPointerUp(tab, e)">
+                            <StatusDot Status="@tab.StatusDot" ShowLabel="false" Size="StatusDotSize.Sm" />
+                            <text class="max-w-[180px] truncate text-sm">@tab.Title</text>
+                            @if (tab.HasUnseenOutput)
+                            {
+                                <div class="unseen-dot"></div>
+                            }
+                            <Tooltip Content="@L["CloseTabTooltip"]">
+                                <div class="tab-close" @onclick="e => CloseTab(tab, e)">
+                                    <Icon Document="@ArcIcons.X" Size="12px" />
+                                </div>
+                            </Tooltip>
+                        </div>
+                    </ContextMenu>
+                }
+                <Tooltip Content="@L["NewTabTooltip"]">
+                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Store.Navigate(Pages.HostList)">
+                        <Icon Document="@ArcIcons.Plus" Size="16px" />
+                    </Button>
+                </Tooltip>
+            </div>
+            @if (selected != null)
+            {
+                <Tooltip Content="@L["FindTooltip"]">
+                    <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => selected.ToggleSearch()">
+                        <Icon Document="@ArcIcons.Search" Size="16px" />
+                    </Button>
+                </Tooltip>
+                <Tooltip Content="@L["AiAssistantTooltip"]">
+                    <Button Variant="@(selected.IsAiVisible ? ButtonVariant.Secondary : ButtonVariant.Ghost)" Size="ControlSize.Small" @onclick="() => selected.ToggleAi()">
+                        <Icon Document="@ArcIcons.Sparkles" Size="16px" />
+                    </Button>
+                </Tooltip>
+                <Tooltip Content="@L["ToggleDetailTooltip"]">
+                    <Button Variant="@(selected.IsSidebarVisible ? ButtonVariant.Secondary : ButtonVariant.Ghost)" Size="ControlSize.Small" @onclick="() => selected.ToggleSidebar()">
+                        <Icon Document="@ArcIcons.PanelRight" Size="16px" />
+                    </Button>
+                </Tooltip>
+            }
+        </div>
+
+        @if (selected != null)
+        {
+            <div class="flex min-h-0 flex-1">
+                <TerminalPane @key="selected.Id" Tab="@selected" Store="@Store" />
+                @if (selected.IsAiVisible)
+                {
+                    <AiAssistantPanel @key="selected.Id" Tab="@selected" Store="@Store" />
+                }
+                @if (selected.IsSidebarVisible)
+                {
+                    <TerminalSidebar @key="selected.Id" Tab="@selected" Store="@Store" />
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static string TabClass(TerminalTab tab)
+    {
+        const string baseClass = "group flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-control border px-2.5 transition-colors";
+        return tab.IsActiveTab
+            ? baseClass + " border-border bg-background text-foreground"
+            : baseClass + " border-transparent text-secondary hover:bg-surface-muted hover:text-foreground";
+    }
+
+    void CloseTab(TerminalTab tab, PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.Terminals.Close(tab);
+    }
+
+    // Middle click closes a tab, as in browsers.
+    void OnTabPointerUp(TerminalTab tab, PointerEvent e)
+    {
+        if (e.Button != AwAUI.Platform.PointerButtons.Middle) return;
+        e.PreventDefault();
+        Store.Terminals.Close(tab);
+    }
+
+    IReadOnlyList<ArcMenuItem> TabMenu(TerminalTab tab)
+    {
+        var terminals = Store.Terminals;
+        var connection = tab.IsConnected
+            ? new ArcMenuItem("disconnect", L["Disconnect"], Icon: ArcIcons.Unlink, OnClick: () => tab.Disconnect())
+            : new ArcMenuItem("connect", L["Connect"], Icon: ArcIcons.Link, IsEnabled: !tab.IsConnecting, OnClick: () => _ = tab.Reconnect());
+        return
+        [
+            new ArcMenuItem("duplicate", L["DuplicateTab"], Icon: ArcIcons.Copy, IsEnabled: tab.ConnectionInfo != null, OnClick: () => terminals.Duplicate(tab)),
+            connection,
+            ArcMenuItem.Separator(),
+            new ArcMenuItem("close", L["Close"], Icon: ArcIcons.X, OnClick: () => terminals.Close(tab)),
+            new ArcMenuItem("close-others", L["CloseOtherTabs"], OnClick: () => terminals.CloseOthers(tab)),
+            new ArcMenuItem("close-left", L["CloseTabsToLeft"], OnClick: () => terminals.CloseLeft(tab)),
+            new ArcMenuItem("close-right", L["CloseTabsToRight"], OnClick: () => terminals.CloseRight(tab)),
+        ];
+    }
+}
+
+<style>
+    .unseen-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background-color: var(--arc-accent);
+    }
+
+    .tab-close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 6px;
+        color: var(--arc-text-muted);
+    }
+
+    .tab-close:hover {
+        background-color: var(--arc-surface-muted);
+        color: var(--arc-foreground);
+    }
+</style>

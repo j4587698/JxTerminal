@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *, :root[data-aw-theme=dark] *, [data-arc-theme=dark] *));
+
+@theme inline {
+  --color-background: var(--arc-background);
+  --color-surface: var(--arc-surface);
+  --color-surface-raised: var(--arc-surface-raised);
+  --color-surface-muted: var(--arc-surface-muted);
+  --color-foreground: var(--arc-foreground);
+  --color-secondary: var(--arc-text-secondary);
+  --color-muted: var(--arc-text-muted);
+  --color-border: var(--arc-border);
+  --color-border-subtle: var(--arc-border-subtle);
+  --color-border-strong: var(--arc-border-strong);
+  --color-accent: var(--arc-accent);
+  --color-accent-strong: var(--arc-accent-strong);
+  --color-accent-subtle: var(--arc-accent-subtle);
+  --color-accent-foreground: var(--arc-accent-foreground);
+  --color-success: var(--arc-success);
+  --color-success-subtle: var(--arc-success-subtle);
+  --color-warning: var(--arc-warning);
+  --color-warning-subtle: var(--arc-warning-subtle);
+  --color-danger: var(--arc-danger);
+  --color-danger-subtle: var(--arc-danger-subtle);
+  --font-mono: var(--arc-font-mono);
+  --radius-control: var(--arc-radius-control);
+  --radius-panel: var(--arc-radius-panel);
+  --radius-surface: var(--arc-radius-surface);
+  --radius-pill: var(--arc-radius-pill);
+  --shadow-resting: var(--arc-shadow-resting);
+  --shadow-raised: var(--arc-shadow-raised);
+  --shadow-floating: var(--arc-shadow-floating);
+}
+
+/* Arc menu items fade in with animation-fill-mode: both, which would otherwise override their disabled
+   opacity and make unavailable actions look enabled. */
+[data-slot="arc-menu-item"]:disabled {
+  opacity: 0.45 !important;
+}
+
+/* Native overflow scrollbars default to a light track; use Arc's theme-aware thumb on a transparent track. */
+* {
+  scrollbar-color: var(--arc-scrollbar-thumb) var(--arc-scrollbar-track);
+  scrollbar-width: thin;
+}

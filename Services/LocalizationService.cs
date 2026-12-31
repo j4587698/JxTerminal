@@ -1,18 +1,18 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
-using Avalonia.Platform;
-
-using System.Diagnostics.CodeAnalysis;
+using AwAUI.Localization;
+using AwAUI.UI;
 
 namespace JxTerminal.Services
 {
-    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
-    public class LocalizationService : INotifyPropertyChanged
+    /// <summary>
+    /// Localized UI strings loaded from the embedded <c>Assets/Localization/*.json</c> files.
+    /// Reading <see cref="this[string]"/> inside a component registers a reactive dependency, so
+    /// switching the language re-renders every string on screen.
+    /// </summary>
+    public class LocalizationService
     {
         private static LocalizationService? _instance;
         public static LocalizationService Instance => _instance ??= new LocalizationService();
@@ -22,13 +22,16 @@ namespace JxTerminal.Services
         // degrades to readable text instead of the raw key name.
         private Dictionary<string, string> _fallbackResources = new();
         private string _cultureCode = "en-US";
+        private readonly State<int> _version = new(0);
 
-        public event PropertyChangedEventHandler? PropertyChanged;
+        /// <summary>Raised after <see cref="SetLanguage"/> loaded a new language.</summary>
+        public event Action? LanguageChanged;
 
         public string this[string key]
         {
             get
             {
+                _ = _version.Value;
                 if (_resources.TryGetValue(key, out var value))
                 {
                     return value;
@@ -41,10 +44,11 @@ namespace JxTerminal.Services
             }
         }
 
+        /// <summary>Formats a localized composite format string (e.g. <c>"Deleted {0}"</c>).</summary>
+        public string Format(string key, params object?[] args) => string.Format(this[key], args);
+
         private LocalizationService()
         {
-            // Default to English or try to detect system language in a real app
-            // For now default to en-US
             SetLanguage("en-US");
         }
 
@@ -52,12 +56,41 @@ namespace JxTerminal.Services
         {
             _cultureCode = cultureCode;
             LoadResources(cultureCode);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item"));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // Refresh all properties
+            SyncArcCulture(cultureCode);
+            _version.Update(v => unchecked(v + 1));
+            LanguageChanged?.Invoke();
         }
 
-        public string CultureCode => _cultureCode;
+        private static bool _arcCatalogsRegistered;
+
+        /// <summary>
+        /// Arc components resolve their built-in strings (chat day separators, composer and menu labels, empty
+        /// states, ...) from AwAUI's default <see cref="LocalizationManager"/>; keep it on the app language.
+        /// Assemblies are listed explicitly so the catalogs survive trimming / NativeAOT.
+        /// </summary>
+        private static void SyncArcCulture(string cultureCode)
+        {
+            var manager = LocalizationManager.Default;
+            if (!_arcCatalogsRegistered)
+            {
+                _arcCatalogsRegistered = true;
+                AwA.Arc.ArcLocalization.AddArcLocalization(
+                    manager,
+                    typeof(AwA.Arc.ContextMenu).Assembly,
+                    typeof(AwA.Arc.ChatThread).Assembly,
+                    typeof(AwA.Arc.Sparkline).Assembly);
+            }
+            AwA.Arc.ArcLocalization.SetArcCulture(manager, cultureCode);
+        }
+
+        public string CultureCode
+        {
+            get
+            {
+                _ = _version.Value;
+                return _cultureCode;
+            }
+        }
 
         private void LoadResources(string cultureCode)
         {
@@ -77,61 +110,25 @@ namespace JxTerminal.Services
 
         private static Dictionary<string, string> TryLoad(string cultureCode)
         {
-            var uri = new Uri($"avares://JxTerminal/Assets/Localization/{cultureCode}.json");
+            var resourceName = $"JxTerminal.Localization.{cultureCode}.json";
             try
             {
-                if (AssetLoader.Exists(uri))
+                using var stream = typeof(LocalizationService).Assembly.GetManifestResourceStream(resourceName);
+                if (stream != null)
                 {
-                    using var stream = AssetLoader.Open(uri);
                     using var reader = new StreamReader(stream);
                     var json = reader.ReadToEnd();
                     return JsonSerializer.Deserialize(json, AppJsonContext.Default.DictionaryStringString)
                            ?? new Dictionary<string, string>();
                 }
 
-                System.Diagnostics.Debug.WriteLine($"Localization file not found: {uri}");
+                System.Diagnostics.Debug.WriteLine($"Localization resource not found: {resourceName}");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Error loading localization resources: {ex.Message}");
             }
             return new Dictionary<string, string>();
-        }
-
-        public IObservable<object?> GetObservable(string key) => new LocalizationObservable(key);
-
-        private sealed class LocalizationObservable : IObservable<object?>
-        {
-            private readonly string _key;
-
-            public LocalizationObservable(string key)
-            {
-                _key = key;
-            }
-
-            public IDisposable Subscribe(IObserver<object?> observer)
-            {
-                observer.OnNext(Instance[_key]);
-
-                void Handler(object? sender, PropertyChangedEventArgs e)
-                {
-                    observer.OnNext(Instance[_key]);
-                }
-
-                Instance.PropertyChanged += Handler;
-                return new ActionDisposable(() => Instance.PropertyChanged -= Handler);
-            }
-
-            private sealed class ActionDisposable : IDisposable
-            {
-                private Action? _action;
-                public ActionDisposable(Action action) => _action = action;
-                public void Dispose()
-                {
-                    var a = System.Threading.Interlocked.Exchange(ref _action, null);
-                    a?.Invoke();
-                }
-            }
         }
     }
 }

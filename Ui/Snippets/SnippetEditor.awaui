@@ -1,0 +1,39 @@
+@* Create / edit a command snippet. *@
+<Dialog Open="true" OpenChanged="OnOpenChanged">
+    <DialogContent Class="max-w-[560px]">
+        <DialogHeader>
+            <DialogTitle>@L[Draft.TitleKey]</DialogTitle>
+            <DialogDescription>@L["SnippetTip"]</DialogDescription>
+        </DialogHeader>
+
+        <div class="flex flex-col gap-4">
+            <FormItem Label="@L["SnippetName"]" Required="true">
+                <Input Value="@Draft.Name" ValueChanged="v => Draft.Name = v" Placeholder="@L["SnippetNamePlaceholder"]" />
+            </FormItem>
+            <FormItem Label="@L["SnippetCommand"]" Required="true">
+                <Textarea Class="font-mono"
+                          Rows="6"
+                          Value="@Draft.Command"
+                          ValueChanged="v => Draft.Command = v"
+                          Placeholder="@L["SnippetCommandPlaceholder"]" />
+            </FormItem>
+        </div>
+
+        <DialogFooter>
+            <Button Variant="ButtonVariant.Secondary" @onclick="() => Snippets.CancelEdit()">@L["Cancel"]</Button>
+            <Button Disabled="@(!Draft.CanSave)" @onclick="() => _ = Snippets.SaveEditorAsync()">@L["Save"]</Button>
+        </DialogFooter>
+    </DialogContent>
+</Dialog>
+
+@code {
+    public SnippetStore Snippets { get; set; } = null!;
+    public SnippetDraft Draft { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    void OnOpenChanged(bool open)
+    {
+        if (!open) Snippets.CancelEdit();
+    }
+}

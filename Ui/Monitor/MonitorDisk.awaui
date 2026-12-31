@@ -1,0 +1,40 @@
+@* Root mount capacity, then disk throughput and IOPS. *@
+@{
+    var s = Monitor.Data;
+}
+<div class="flex flex-col gap-3">
+    <MonitorCard>
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-accent">
+                <Icon Document="@ArcIcons.Database" Size="18px" />
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <text class="truncate text-sm font-bold">@Monitor.DiskTitle</text>
+                <text class="text-xs text-secondary">@SystemMonitor.FormatGb(s.DiskUsedBytes, s.DiskTotal)</text>
+            </div>
+            <text class="@($"shrink-0 text-2xl font-bold {UsageClass(s.DiskUsage)}")">@($"{s.DiskUsage:0.0}%")</text>
+        </div>
+        <Progress Value="@s.DiskUsage" Tone="@CapacityTone(s.DiskUsage)" Size="ControlSize.Small" />
+    </MonitorCard>
+
+    <MonitorCard Title="@L["DiskActivity"]" Icon="@ArcIcons.Activity">
+        <div class="flex gap-2">
+            <StatTile Label="@L["ReadSpeed"]" Value="@s.DiskReadSpeed" Icon="@ArcIcons.ArrowDown" ValueClass="text-success" />
+            <StatTile Label="@L["WriteSpeed"]" Value="@s.DiskWriteSpeed" Icon="@ArcIcons.ArrowUp" ValueClass="text-accent" />
+        </div>
+        <div class="flex gap-3 rounded-control bg-surface-raised px-3 py-2.5">
+            <StatItem Label="@L["ReadIOPS"]" Value="@s.DiskReadIops.ToString()" />
+            <StatItem Label="@L["WriteIOPS"]" Value="@s.DiskWriteIops.ToString()" />
+        </div>
+    </MonitorCard>
+</div>
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static string UsageClass(double value) => value >= 90 ? "text-danger" : value >= 75 ? "text-warning" : "text-foreground";
+
+    static ProgressTone CapacityTone(double value) => value >= 90 ? ProgressTone.Danger : value >= 75 ? ProgressTone.Warning : ProgressTone.Accent;
+}

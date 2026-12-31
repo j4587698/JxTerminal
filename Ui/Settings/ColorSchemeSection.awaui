@@ -1,0 +1,105 @@
+@* Terminal color scheme: preset / custom selection, live preview and per-color editing. *@
+@{
+    var settings = Page.Settings;
+    var scheme = Page.ActiveScheme;
+    var editable = Page.IsSchemeEditable;
+}
+<SettingsSection Title="@L["ColorSchemeSettings"]" Icon="@ArcIcons.Palette">
+    <SettingRow Title="@L["ColorScheme"]" Wide="true">
+        <Select Class="min-w-0 flex-1"
+                Options="@UiOptions.ColorSchemes(Page.AvailableSchemes)"
+                Value="@scheme.Name"
+                ValueChanged="v => Page.SelectScheme(v)" />
+        <Button Variant="ButtonVariant.Secondary" @onclick="() => Page.DuplicateScheme()">
+            <Icon Document="@ArcIcons.Copy" Size="16px" />
+            @L["DuplicateScheme"]
+        </Button>
+        <Button Variant="ButtonVariant.Secondary" Disabled="@(!editable)" @onclick="() => Page.DeleteScheme()">
+            <Icon Document="@ArcIcons.Trash2" Size="16px" />
+            @L["DeleteScheme"]
+        </Button>
+    </SettingRow>
+
+    <div class="flex flex-col gap-2 py-2.5">
+        <text class="text-sm font-medium">@L["Preview"]</text>
+        <div class="flex flex-col gap-1 rounded-control border border-border p-4" style="@($"background-color: {scheme.Background.ToCss()}; font-family: {settings.FontFamily}")">
+            <div class="flex flex-row">
+                <text class="text-xs font-bold" style="@Fg(scheme.Green)">@("user@jxterminal")</text>
+                <text class="text-xs" style="@Fg(scheme.Foreground)">:</text>
+                <text class="text-xs font-bold" style="@Fg(scheme.Blue)">~/workspace</text>
+                <text class="text-xs" style="@Fg(scheme.Foreground)">$ ls -la</text>
+            </div>
+            @foreach (var line in PreviewLines(scheme))
+            {
+                <div @key="line.Name" class="flex flex-row gap-3">
+                    <text class="text-xs" style="@Fg(line.PermColor)">@line.Perm</text>
+                    <text class="w-12 text-right text-xs" style="@Fg(scheme.Foreground)">@line.Size</text>
+                    <text class="text-xs" style="@Fg(scheme.Foreground)">Sep 13 21:00</text>
+                    <text class="@(line.Bold ? "text-xs font-bold" : "text-xs")" style="@Fg(line.NameColor)">@line.Name</text>
+                </div>
+            }
+            <div class="flex flex-row gap-1 pt-2">
+                @foreach (var slot in SettingsStore.NormalColorSlots.Concat(SettingsStore.BrightColorSlots))
+                {
+                    <div @key="slot.Label" class="h-3 w-6 rounded-sm" style="@($"background-color: {slot.Get(scheme).ToCss()}")"></div>
+                }
+            </div>
+        </div>
+    </div>
+</SettingsSection>
+
+<SettingsSection Title="@L["TerminalColors"]" Icon="@ArcIcons.Pencil">
+    @if (!editable)
+    {
+        <div class="flex items-center gap-3 rounded-control border border-border bg-surface-muted px-3 py-2.5 my-2">
+            <Icon Document="@ArcIcons.Info" Size="16px" Class="text-accent" />
+            <text class="flex-1 text-xs text-secondary">@L["BuiltInSchemeReadOnlyHint"]</text>
+            <Button Size="ControlSize.Small" @onclick="() => Page.DuplicateScheme()">
+                <Icon Document="@ArcIcons.Copy" Size="14px" />
+                @L["DuplicateScheme"]
+            </Button>
+        </div>
+    }
+
+    <div class="flex flex-row flex-wrap gap-4 py-2.5">
+        @foreach (var slot in SettingsStore.BaseColorSlots)
+        {
+            <ColorSlotEditor @key="slot.Label" Page="@Page" Slot="@slot" Label="@L[slot.Label]" Editable="@editable" AllowAlpha="@(slot.Label == "SelectionColor")" />
+        }
+    </div>
+
+    <text class="pt-2 text-xs font-semibold text-secondary">@L["NormalColors"]</text>
+    <div class="flex flex-row flex-wrap gap-4 py-2.5">
+        @foreach (var slot in SettingsStore.NormalColorSlots)
+        {
+            <ColorSlotEditor @key="slot.Label" Page="@Page" Slot="@slot" Label="@slot.Label" Editable="@editable" />
+        }
+    </div>
+
+    <text class="pt-2 text-xs font-semibold text-secondary">@L["BrightColors"]</text>
+    <div class="flex flex-row flex-wrap gap-4 py-2.5">
+        @foreach (var slot in SettingsStore.BrightColorSlots)
+        {
+            <ColorSlotEditor @key="slot.Label" Page="@Page" Slot="@slot" Label="@slot.Label" Editable="@editable" />
+        }
+    </div>
+</SettingsSection>
+
+@code {
+    public SettingsStore Page { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static string Fg(TermColor color) => $"color: {color.ToCss()}";
+
+    sealed record PreviewLine(string Perm, TermColor PermColor, string Size, string Name, TermColor NameColor, bool Bold);
+
+    static IReadOnlyList<PreviewLine> PreviewLines(TerminalColorScheme s) =>
+    [
+        new("drwxr-xr-x", s.Blue, "4096", "src/", s.Blue, true),
+        new("-rw-r--r--", s.Foreground, "1024", "README.md", s.Foreground, false),
+        new("-rwxr-xr-x", s.Green, "81920", "build.sh", s.Green, true),
+        new("-rw-rw-r--", s.Yellow, "512", "config.yaml", s.Yellow, false),
+        new("-rw-r--r--", s.Red, "2048", "error.log", s.Red, false),
+    ];
+}

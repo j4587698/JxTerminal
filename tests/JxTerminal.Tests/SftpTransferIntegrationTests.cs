@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using JxTerminal.Models;
 using JxTerminal.Services.Transfer;
-using JxTerminal.ViewModels;
+using JxTerminal.Stores;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace JxTerminal.Tests;
@@ -25,7 +25,7 @@ public class SftpTransferIntegrationTests
     public void ActiveTransferCount_TracksSessionTransfers()
     {
         var session = new SshSession("testhost.org", 22, "alice", "password");
-        var vm = new SftpViewModel(session);
+        var vm = new SftpBrowser(session);
 
         Assert.AreEqual(0, vm.ActiveTransferCount);
         Assert.IsFalse(vm.HasActiveTransfers);
@@ -54,20 +54,16 @@ public class SftpTransferIntegrationTests
         Assert.IsFalse(vm.HasActiveTransfers);
     }
 
+    // Without a UI dispatcher (unit tests) UiThread.Run executes inline, so there is nothing to flush.
     private static void FlushDispatcher()
     {
-        try
-        {
-            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        }
-        catch { }
     }
 
     [TestMethod]
     public void ActiveTransferCount_IgnoresOtherSessions()
     {
         var session = new SshSession("testhost.org", 22, "alice", "password");
-        var vm = new SftpViewModel(session);
+        var vm = new SftpBrowser(session);
 
         var otherItem = new TransferItem
         {
@@ -90,7 +86,7 @@ public class SftpTransferIntegrationTests
     public void CancelTransfer_CancelsActiveSessionTransfers()
     {
         var session = new SshSession("testhost.org", 22, "charlie", "password");
-        var vm = new SftpViewModel(session);
+        var vm = new SftpBrowser(session);
 
         var item = new TransferItem
         {
@@ -106,7 +102,7 @@ public class SftpTransferIntegrationTests
         FlushDispatcher();
         Assert.AreEqual(1, vm.ActiveTransferCount);
 
-        vm.CancelTransferCommand.Execute(null);
+        vm.CancelTransfers();
 
         Assert.AreEqual(TransferStatus.Canceled, item.Status);
         FlushDispatcher();
@@ -117,7 +113,7 @@ public class SftpTransferIntegrationTests
     public void OverallTransferProgress_CalculatesWeightedProgress()
     {
         var session = new SshSession("testhost.org", 22, "david", "password");
-        var vm = new SftpViewModel(session);
+        var vm = new SftpBrowser(session);
 
         Assert.AreEqual(0, vm.OverallTransferProgress);
         Assert.IsTrue(vm.OverallTransferIndeterminate);
@@ -162,7 +158,7 @@ public class SftpTransferIntegrationTests
     public void IsLoadingAndEmpty_TracksLoadingAndFileCount()
     {
         var session = new SshSession("testhost.org", 22, "david", "password");
-        var vm = new SftpViewModel(session);
+        var vm = new SftpBrowser(session);
 
         Assert.IsFalse(vm.IsLoading);
         Assert.IsFalse(vm.IsLoadingAndEmpty);
@@ -170,7 +166,7 @@ public class SftpTransferIntegrationTests
         vm.IsLoading = true;
         Assert.IsTrue(vm.IsLoadingAndEmpty);
 
-        vm.Files.Add(new SftpFileItem("test.txt"));
+        vm.Files = [new SftpFileItem("test.txt")];
         Assert.IsFalse(vm.IsLoadingAndEmpty);
 
         vm.IsLoading = false;
@@ -266,7 +262,6 @@ public class SftpTransferIntegrationTests
             CurrentSubFileName = "正在服务器解压..."
         };
 
-        Assert.AreEqual(Material.Icons.MaterialIconKind.FolderUpload, item.IconKind);
         Assert.IsTrue(item.DirectoryTransferSummary.Contains("tar.gz"));
         Assert.IsTrue(item.DirectoryTransferSummary.Contains("正在服务器解压..."));
 
@@ -356,7 +351,6 @@ public class SftpTransferIntegrationTests
             CurrentSubFileName = "正在解压..."
         };
 
-        Assert.AreEqual(Material.Icons.MaterialIconKind.Upload, item.IconKind);
         Assert.IsTrue(item.HasDirectorySummary);
         Assert.AreEqual("正在解压...", item.DirectorySubStatus);
         Assert.IsTrue(item.DirectoryTransferSummary.Contains("tar.gz"));
@@ -364,15 +358,42 @@ public class SftpTransferIntegrationTests
     }
 
     [TestMethod]
-    public void SftpViewModel_UnifiedDownloadCommands_Exist()
+    [DataRow("/", "/")]
+    [DataRow("/home", "/")]
+    [DataRow("/home/alice", "/home")]
+    [DataRow("/home/alice/", "/home")]
+    [DataRow("\\var\\log", "/var")]
+    public void ParentOf_ReturnsNormalizedParent(string path, string expected)
     {
-        var session = new SshSession("testhost.org", 22, "tester", "password");
-        var vm = new SftpViewModel(session);
+        Assert.AreEqual(expected, SftpBrowser.ParentOf(path));
+    }
 
-        Assert.IsNotNull(vm.DownloadItemCommand);
-        Assert.IsNotNull(vm.DownloadItemCompressedTarCommand);
-        Assert.IsNotNull(vm.DownloadItemCompressedZipCommand);
-        Assert.IsNotNull(vm.DownloadFolderStandardCommand);
+    [TestMethod]
+    [DataRow("notes.txt", true)]
+    [DataRow(".bashrc", true)]
+    [DataRow("", false)]
+    [DataRow("   ", false)]
+    [DataRow(".", false)]
+    [DataRow("..", false)]
+    [DataRow("a/b", false)]
+    [DataRow("..\\evil", false)]
+    public void IsValidRemoteName_RejectsSeparatorsAndTraversal(string name, bool expected)
+    {
+        Assert.AreEqual(expected, SftpBrowser.IsValidRemoteName(name));
+    }
+
+    [TestMethod]
+    public void PathInput_FollowsTerminalDirectoryAndKeepsUserEdits()
+    {
+        var session = new SshSession("testhost.org", 22, "erin", "password");
+        var vm = new SftpBrowser(session);
+
+        vm.SetCurrentPathFromTerminal("/var/log/", autoRefresh: false);
+        Assert.AreEqual("/var/log", vm.CurrentPath);
+        Assert.AreEqual("/var/log", vm.PathInput);
+        Assert.IsTrue(vm.CanGoUp);
+
+        vm.PathInput = "/etc";
+        Assert.AreEqual("/var/log", vm.CurrentPath, "editing the path box must not navigate until it is applied");
     }
 }
-

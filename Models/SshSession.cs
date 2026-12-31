@@ -71,6 +71,11 @@ public class SshSession : ITerminalSession
     // Guards against raising Disconnected more than once per connection lifetime.
     private int _disconnectedInvoked;
 
+    // True only between a fully established connection and its teardown. SSH.NET also raises
+    // ErrorOccurred while Connect() itself fails (e.g. the deliberately refused host-key attempt);
+    // those are reported by the connect pipeline, not as a "session disconnected" event.
+    private volatile bool _established;
+
     // Window dimensions (persists across connect lifecycle so CreateShellStream uses the actual size)
     private int _cols = 80;
     private int _rows = 24;
@@ -306,6 +311,7 @@ public class SshSession : ITerminalSession
                 // next connect attempt.
                 _pendingKey = null;
                 Interlocked.Exchange(ref _disconnectedInvoked, 0);
+                _established = true;
 
                 StartHealthTimer(_sshClient);
                 Connected?.Invoke();
@@ -375,7 +381,7 @@ public class SshSession : ITerminalSession
     /// </summary>
     private void OnSshError(object? sender, Renci.SshNet.Common.ExceptionEventArgs e)
     {
-        if (!ReferenceEquals(sender, _sshClient)) return;
+        if (!ReferenceEquals(sender, _sshClient) || !_established) return;
 
         if (e.Exception is Renci.SshNet.Common.SshConnectionException)
         {
@@ -431,6 +437,7 @@ public class SshSession : ITerminalSession
 
     private void CleanupClient()
     {
+        _established = false;
         StopHealthTimer();
 
         if (_shellStream != null)

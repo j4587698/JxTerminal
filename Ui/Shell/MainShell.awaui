@@ -1,0 +1,118 @@
+@* Application shell: custom title bar, navigation rail, active page, global dialogs and toasts. *@
+<div class="flex h-full w-full min-h-0 min-w-0 flex-col bg-background text-foreground">
+<AppTitleBar Store="@Store" />
+<div class="flex min-h-0 min-w-0 flex-1 flex-row">
+    <div class="flex w-[76px] shrink-0 flex-col items-center gap-1 border-r border-border bg-surface px-2 py-2">
+        @foreach (var item in UiIcons.NavItems)
+        {
+            <div @key="item.Key"
+                 class="@NavClass(item.Key)"
+                 title="@L[item.Key]"
+                 @onclick="() => Store.Navigate(item.Key)">
+                <Icon Document="@item.Icon" Size="18px" />
+                <text class="text-[11px] leading-tight">@L[item.Key]</text>
+                @if (item.Key == Pages.Terminal && Store.Terminals.HasTabs)
+                {
+                    <div class="nav-count">
+                        <text class="text-[10px] font-semibold">@Store.Terminals.Tabs.Count</text>
+                    </div>
+                }
+                @if (item.Key == Pages.Transfer && Store.Transfers.ActiveCount is > 0 and var activeTransfers)
+                {
+                    <div class="nav-count">
+                        <text class="text-[10px] font-semibold">@activeTransfers</text>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        @switch (Store.CurrentPage)
+        {
+            case Pages.HostList:
+                <HostListPage Store="@Store" />
+                break;
+            case Pages.Terminal:
+                <TerminalPage Store="@Store" />
+                break;
+            case Pages.Transfer:
+                <TransferCenterPage Store="@Store" />
+                break;
+            case Pages.Snippets:
+                <SnippetsPage Store="@Store" />
+                break;
+            case Pages.Keys:
+                <KeyManagerPage Store="@Store" />
+                break;
+            case Pages.Settings:
+                <SettingsPage Store="@Store" />
+                break;
+            default:
+                <ComingSoonPage Title="@L[Store.CurrentPage]" />
+                break;
+        }
+    </div>
+</div>
+
+    <DialogHost />
+    <ToastStack Store="@Store.Toasts" Position="ToastPosition.BottomRight" />
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    UIRoot? _root;
+
+    string NavClass(string key)
+    {
+        const string baseClass = "relative flex w-full cursor-pointer flex-col items-center gap-1 rounded-control px-1 py-2 transition-colors";
+        return Store.CurrentPage == key
+            ? baseClass + " bg-accent-subtle text-accent"
+            : baseClass + " text-secondary hover:bg-surface-muted hover:text-foreground";
+    }
+
+    protected override void OnMount()
+    {
+        if (Root is not { } root) return;
+        _root = root;
+        ArcTheme.Attach(root);
+        root.Input.PreviewKeyDown += OnPreviewKeyDown;
+    }
+
+    protected override void OnUnmount()
+    {
+        if (_root != null) _root.Input.PreviewKeyDown -= OnPreviewKeyDown;
+        _root = null;
+    }
+
+    void OnPreviewKeyDown(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        if (Store.HandleShortcut(e.PhysicalKey, e.Modifiers))
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+        }
+    }
+}
+
+<style>
+    .nav-count {
+        position: absolute;
+        top: 2px;
+        right: 6px;
+        min-width: 16px;
+        height: 16px;
+        padding-left: 4px;
+        padding-right: 4px;
+        border-radius: 999px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: var(--arc-accent);
+        color: var(--arc-accent-foreground);
+    }
+</style>

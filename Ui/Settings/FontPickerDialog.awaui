@@ -1,0 +1,77 @@
+@* Font picker: monospaced fonts by default, optionally every installed font, with a live preview. *@
+@{
+    var fonts = Picker.FilteredFonts;
+    var previewFont = Picker.SelectedFont ?? TerminalSettings.DefaultFontFamily;
+}
+<Dialog Open="true" OpenChanged="OnOpenChanged">
+    <DialogContent Class="max-w-[560px]">
+        <DialogHeader>
+            <DialogTitle>@L["SelectFont"]</DialogTitle>
+            <DialogDescription>@L["MonospaceRecommended"]</DialogDescription>
+        </DialogHeader>
+
+        <div class="flex flex-col gap-3">
+            <div class="flex items-center gap-3">
+                <div class="min-w-0 flex-1">
+                    <Input Value="@Picker.SearchText"
+                           ValueChanged="v => Picker.SearchText = v"
+                           Placeholder="@L["Search"]"
+                           Size="ControlSize.Small" />
+                </div>
+                <Switch Checked="@Picker.ShowAllFonts"
+                        CheckedChanged="v => Picker.ShowAllFonts = v"
+                        Label="@L["ShowAllFonts"]" />
+            </div>
+
+            <div class="flex h-[300px] flex-col overflow-y-auto rounded-control border border-border p-1">
+                @if (fonts.Count == 0)
+                {
+                    <div class="flex flex-1 items-center justify-center">
+                        <EmptyState Icon="@ArcIcons.Search" Title="@L["NoMatches"]" />
+                    </div>
+                }
+                @foreach (var font in fonts)
+                {
+                    <div @key="font"
+                         class="@RowClass(Picker.IsSelected(font))"
+                         @onclick="() => Picker.SelectedFont = font"
+                         @ondblclick="() => { Picker.SelectedFont = font; Page.ConfirmFontPicker(); }">
+                        <text class="flex-1 truncate text-sm">@font</text>
+                        @if (Picker.IsSelected(font))
+                        {
+                            <Icon Document="@ArcIcons.Check" Size="14px" />
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="flex flex-col gap-1 rounded-control border border-border bg-surface-muted px-3 py-2.5">
+                <text class="text-xs text-muted">@L["Preview"]</text>
+                <text class="text-sm" style="@($"font-family: {previewFont}")">AaBbCc 0O 1lI {}[] ─│┼ 中文字符</text>
+            </div>
+        </div>
+
+        <DialogFooter>
+            <Button Variant="ButtonVariant.Secondary" @onclick="() => Page.CancelFontPicker()">@L["Cancel"]</Button>
+            <Button Disabled="@string.IsNullOrWhiteSpace(Picker.SelectedFont)" @onclick="() => Page.ConfirmFontPicker()">@L["Confirm"]</Button>
+        </DialogFooter>
+    </DialogContent>
+</Dialog>
+
+@code {
+    public SettingsStore Page { get; set; } = null!;
+    public FontPickerDraft Picker { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static string RowClass(bool selected)
+    {
+        const string baseClass = "flex cursor-pointer items-center gap-2 rounded-control px-3 py-1.5";
+        return selected ? baseClass + " bg-accent-subtle text-accent" : baseClass + " hover:bg-surface-muted";
+    }
+
+    void OnOpenChanged(bool open)
+    {
+        if (!open) Page.CancelFontPicker();
+    }
+}

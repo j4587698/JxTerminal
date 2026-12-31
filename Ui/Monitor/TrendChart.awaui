@@ -1,0 +1,77 @@
+@* Usage history (0–100 %) as a labelled area chart: the samples cover the last two minutes (60 × 2 s).
+   Hovering the plot shows the value and how long ago it was sampled. *@
+<div class="flex min-w-0 flex-col gap-1 rounded-control border border-border-subtle bg-background px-3 pb-2 pt-2.5">
+    <div class="flex min-w-0 items-center gap-2">
+        <div class="@($"trend-dot {DotClass}")"></div>
+        <text class="min-w-0 truncate text-xs font-medium text-secondary">@Label</text>
+        <div class="flex-1"></div>
+        @if (!string.IsNullOrEmpty(Aside))
+        {
+            <text class="@($"shrink-0 text-xs font-semibold {TextClass}")">@Aside</text>
+        }
+        else
+        {
+            <text class="shrink-0 text-xs text-muted">@L["LastTwoMinutes"]</text>
+        }
+    </div>
+    <Sparkline Values="@Values"
+               Width="0"
+               Height="@Height"
+               Tone="@Tone"
+               StrokeWidth="1.75f"
+               YMinimum="0"
+               YMaximum="100"
+               ShowEndDot="true"
+               ShowBaseline="true"
+               ShowTooltip="true"
+               PointLabels="@PointLabels(Values.Count)"
+               FormatValue="@(v => $"{v:0.0}%")" />
+</div>
+
+@code {
+    public string Label { get; set; } = "";
+    public string? Aside { get; set; }
+    public IReadOnlyList<double> Values { get; set; } = Array.Empty<double>();
+    public ChartTone Tone { get; set; } = ChartTone.Accent;
+    public float Height { get; set; } = 48f;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    string DotClass => Tone switch
+    {
+        ChartTone.Success => "bg-success",
+        ChartTone.Warning => "bg-warning",
+        ChartTone.Danger => "bg-danger",
+        _ => "bg-accent",
+    };
+
+    string TextClass => Tone switch
+    {
+        ChartTone.Success => "text-success",
+        ChartTone.Warning => "text-warning",
+        ChartTone.Danger => "text-danger",
+        _ => "text-accent",
+    };
+
+    // "2 分钟前" … "现在": one label per sample, newest last.
+    static IReadOnlyList<string> PointLabels(int count)
+    {
+        var labels = new string[count];
+        int step = (int)SystemMonitor.SampleInterval.TotalSeconds;
+        for (int i = 0; i < count; i++)
+        {
+            int seconds = (count - 1 - i) * step;
+            labels[i] = seconds == 0 ? L["Now"] : string.Format(L["SecondsAgoFormat"], seconds);
+        }
+        return labels;
+    }
+}
+
+<style>
+    .trend-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        flex-shrink: 0;
+    }
+</style>

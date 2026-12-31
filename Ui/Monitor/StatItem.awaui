@@ -1,0 +1,10 @@
+@* Label above value, laid out in rows of equal-width cells inside the monitor detail grids. *@
+<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+    <text class="truncate text-[11px] text-muted">@Label</text>
+    <text class="min-w-0 truncate text-sm font-semibold" title="@Value">@Value</text>
+</div>
+
+@code {
+    public string Label { get; set; } = "";
+    public string Value { get; set; } = "";
+}

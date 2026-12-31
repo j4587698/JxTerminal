@@ -4,7 +4,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using JxTerminal.Models;
 using JxTerminal.Services;
+using JxTerminal.Services.Dialog;
 using JxTerminal.Services.Sync;
+using JxTerminal.Stores;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace JxTerminal.Tests;
@@ -13,6 +15,15 @@ namespace JxTerminal.Tests;
 [DoNotParallelize]
 public class SyncPersistenceTests
 {
+    private sealed class SilentDialogs : IDialogService
+    {
+        public void CloseDialog() { }
+        public void ShowMessage(string title, string message) { }
+        public Task<bool> ShowConfirmAsync(string title, string message, string? confirmText = null, bool danger = false) => Task.FromResult(false);
+        public Task<string?> ShowInputAsync(string title, string message, bool isPassword = false, string? defaultValue = null) => Task.FromResult<string?>(null);
+        public Task<string?> ShowPasswordAsync(string title, string message) => Task.FromResult<string?>(null);
+    }
+
     private string _testDbPath = "";
 
     [TestInitialize]
@@ -131,7 +142,7 @@ public class SyncPersistenceTests
     }
 
     [TestMethod]
-    public async Task SyncViewModel_Initialization_RestoresAuthAndPreservesEncryptedSyncKey()
+    public async Task SyncStore_Initialization_RestoresAuthAndPreservesEncryptedSyncKey()
     {
         var sync = SyncService.Instance;
         sync.SetSyncPassword("dave", "daveSecretPass!");
@@ -148,9 +159,8 @@ public class SyncPersistenceTests
         };
         await DataStore.SaveSyncConfigAsync(config);
 
-        // Instantiate ViewModel
-        var vm = new ViewModels.SyncViewModel();
-        await vm.InitializationTask;
+        var vm = new SyncStore(new SilentDialogs());
+        await vm.InitializeAsync();
 
         // Verify loaded properties & auth state
         Assert.IsTrue(vm.IsLoggedIn);
@@ -160,7 +170,7 @@ public class SyncPersistenceTests
 
         // Edit device name and save
         vm.DeviceName = "dave-laptop-updated";
-        await vm.SaveConfigCommand.ExecuteAsync(null);
+        await vm.SaveConfigAsync();
 
         // Verify EncryptedSyncKey was not wiped by SaveConfig
         var persisted = await DataStore.LoadSyncConfigAsync();
@@ -188,15 +198,15 @@ public class SyncPersistenceTests
         Assert.IsFalse(sync.Config.AutoSyncEnabled);
         Assert.AreEqual(now, sync.Config.LastSyncTime);
 
-        // ViewModel loads these settings
-        var vm = new ViewModels.SyncViewModel();
-        await vm.InitializationTask;
+        // The store loads these settings
+        var vm = new SyncStore(new SilentDialogs());
+        await vm.InitializeAsync();
         Assert.IsFalse(vm.AutoSyncEnabled);
         Assert.IsTrue(vm.LastSyncTimeText.Contains("2026-10-11") || vm.LastSyncTimeText.Contains("08:30"));
 
         // Toggle AutoSync
         vm.AutoSyncEnabled = true;
-        await vm.SaveConfigCommand.ExecuteAsync(null);
+        await vm.SaveConfigAsync();
 
         var reloaded = await DataStore.LoadSyncConfigAsync();
         Assert.IsTrue(reloaded.AutoSyncEnabled);

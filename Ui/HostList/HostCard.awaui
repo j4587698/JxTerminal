@@ -1,0 +1,67 @@
+@* One saved connection: double-click or "Connect" opens a terminal tab; right-click for more actions. *@
+<ContextMenu Items="@Menu">
+    <div class="flex w-[300px] cursor-pointer flex-col gap-3 rounded-panel border border-border bg-surface p-4 transition-colors hover:border-accent"
+         @ondblclick="() => _ = Hosts.ConnectAsync(Connection)">
+        <div class="flex items-center gap-3">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-accent">
+                <Icon Document="@UiIcons.For(Connection.Type)" Size="18px" />
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col">
+                <text class="truncate text-sm font-semibold">@Connection.Name</text>
+                <text class="truncate font-mono text-xs text-muted">@Connection.EndpointDisplay</text>
+            </div>
+            @if (Connection.HasPing)
+            {
+                <Tooltip Content="@L["LatencyTooltip"]">
+                    <Badge Variant="@PingVariant" ShowDot="true">@Connection.PingDisplay</Badge>
+                </Tooltip>
+            }
+        </div>
+        <div class="flex items-center gap-1.5">
+            <Badge Variant="BadgeVariant.Secondary">@UiIcons.Label(Connection.Type)</Badge>
+            @if (Connection.HasUsername)
+            {
+                <Badge Variant="BadgeVariant.Outline">@Connection.Username</Badge>
+            }
+            @if (Connection.HasAuthBadge)
+            {
+                <Badge Variant="BadgeVariant.Outline">@Connection.AuthBadgeLabel</Badge>
+            }
+            <div class="flex-1"></div>
+            <Tooltip Content="@L["Edit"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Hosts.EditConnection(Connection)">
+                    <Icon Document="@ArcIcons.Pencil" Size="14px" />
+                </Button>
+            </Tooltip>
+            <Button Size="ControlSize.Small" @onclick="() => _ = Hosts.ConnectAsync(Connection)">
+                <Icon Document="@ArcIcons.Play" Size="14px" />
+                @L["Connect"]
+            </Button>
+        </div>
+    </div>
+</ContextMenu>
+
+@code {
+    public SavedConnection Connection { get; set; } = null!;
+    public HostStore Hosts { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    BadgeVariant PingVariant => Connection.PingLevel switch
+    {
+        PingLevel.Fast => BadgeVariant.Success,
+        PingLevel.Medium => BadgeVariant.Warning,
+        PingLevel.Slow or PingLevel.Timeout => BadgeVariant.Danger,
+        _ => BadgeVariant.Secondary,
+    };
+
+    IReadOnlyList<ArcMenuItem> Menu =>
+    [
+        new ArcMenuItem("connect", L["Connect"], Icon: ArcIcons.Play, OnClick: () => _ = Hosts.ConnectAsync(Connection)),
+        new ArcMenuItem("edit", L["Edit"], Icon: ArcIcons.Pencil, OnClick: () => Hosts.EditConnection(Connection)),
+        new ArcMenuItem("duplicate", L["DuplicateConnection"], Icon: ArcIcons.Copy, OnClick: () => Hosts.DuplicateConnection(Connection)),
+        new ArcMenuItem("ping", L["TestPing"], Icon: ArcIcons.Activity, IsEnabled: Connection.CanPing, OnClick: () => _ = Hosts.PingAsync(Connection)),
+        ArcMenuItem.Separator(),
+        new ArcMenuItem("delete", L["Delete"], Icon: ArcIcons.Trash2, Danger: true, OnClick: () => _ = Hosts.DeleteConnectionAsync(Connection)),
+    ];
+}

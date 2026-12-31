@@ -1,0 +1,11 @@
+@* Stand-in for pages that are not migrated to AwAUI yet. *@
+<div class="flex h-full w-full items-center justify-center bg-background p-8">
+    <EmptyState Icon="@(Icon ?? ArcIcons.Sparkles)"
+                Title="@Title"
+                Description="@LocalizationService.Instance["ComingSoon"]" />
+</div>
+
+@code {
+    public string Title { get; set; } = "";
+    public AwAUI.Svg.SvgDocument? Icon { get; set; }
+}

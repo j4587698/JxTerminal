@@ -1,0 +1,58 @@
+@* Monitor overview: host identity, CPU / memory / disk usage rings, the two-minute usage trend and live
+   network traffic. *@
+@{
+    var m = Monitor;
+    var s = m.Data;
+}
+<div class="flex flex-col gap-3">
+    <MonitorCard>
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-accent">
+                <Icon Document="@ArcIcons.Server" Size="18px" />
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <text class="truncate text-sm font-bold" title="@m.Hostname">@m.Hostname</text>
+                <text class="truncate text-xs text-secondary" title="@m.SystemInfo">@m.SystemInfo</text>
+            </div>
+            <Badge Variant="BadgeVariant.Success" ShowDot="true">@L["Online"]</Badge>
+        </div>
+        <div class="flex min-w-0 items-center gap-1.5 text-muted">
+            <Icon Document="@ArcIcons.Clock" Size="12px" />
+            <text class="min-w-0 truncate text-xs">@m.UptimeDisplay</text>
+            <div class="flex-1"></div>
+            <text class="shrink-0 text-xs">@m.LoadDisplay</text>
+        </div>
+    </MonitorCard>
+
+    <MonitorCard Title="@L["ResourceUsage"]" Icon="@ArcIcons.Gauge">
+        <div class="flex gap-2">
+            <ResourceRing Label="CPU" Caption="@m.CpuCoreCountDisplay" Value="@s.CpuUsage" />
+            <ResourceRing Label="@L["Memory"]" Caption="@SystemMonitor.FormatGb(s.MemUsed, s.MemTotal)" Value="@s.RamUsage" />
+            <ResourceRing Label="@m.DiskTitle" Caption="@SystemMonitor.FormatGb(s.DiskUsedBytes, s.DiskTotal)" Value="@s.DiskUsage" />
+        </div>
+    </MonitorCard>
+
+    <MonitorCard Title="@L["UsageTrend"]" Icon="@ArcIcons.ChartLine" Aside="@L["LastTwoMinutes"]">
+        <TrendChart Label="CPU" Aside="@($"{s.CpuUsage:0.0}%")" Values="@m.CpuHistory" Tone="ChartTone.Accent" />
+        <TrendChart Label="@L["Memory"]" Aside="@($"{s.RamUsage:0.0}%")" Values="@m.MemoryHistory" Tone="ChartTone.Success" />
+    </MonitorCard>
+
+    <MonitorCard Title="@L["NetworkTitle"]" Icon="@ArcIcons.Globe" Aside="@m.PingStatusDisplay">
+        <div class="flex gap-2">
+            <StatTile Label="@L["Download"]" Value="@s.NetworkDown" Caption="@m.NetTotalRecvDisplay"
+                      Icon="@ArcIcons.ArrowDown" ValueClass="text-success" />
+            <StatTile Label="@L["Upload"]" Value="@s.NetworkUp" Caption="@m.NetTotalSentDisplay"
+                      Icon="@ArcIcons.ArrowUp" ValueClass="text-accent" />
+        </div>
+        <div class="flex items-center gap-2">
+            <text class="flex-1 truncate text-xs text-muted">@m.TcpConnectionsDisplay</text>
+            <text class="shrink-0 text-xs text-muted">@m.TotalPacketsDisplay</text>
+        </div>
+    </MonitorCard>
+</div>
+
+@code {
+    public SystemMonitor Monitor { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+}

@@ -1,0 +1,108 @@
+@* Right-hand detail panel of a terminal tab: system monitor sections and the SFTP file manager (SSH only). *@
+@{
+    var monitor = Tab.Monitor;
+    var sftp = Tab.Sftp;
+    var current = monitor?.Tab ?? SystemMonitor.OverviewTab;
+}
+<div class="flex h-full min-h-0 w-[420px] shrink-0 flex-col border-l border-border bg-surface">
+    <div class="flex shrink-0 items-center gap-0.5 border-b border-border px-2 py-1.5">
+        @if (monitor != null)
+        {
+            @foreach (var section in Sections)
+            {
+                <Tooltip @key="section.Id" Content="@L[section.LabelKey]">
+                    <div class="@SectionClass(section.Id == current)" @onclick="() => monitor.Tab = section.Id">
+                        <Icon Document="@section.Icon" Size="16px" />
+                    </div>
+                </Tooltip>
+            }
+        }
+        else
+        {
+            <text class="px-1 text-sm font-semibold">@L["SystemOverview"]</text>
+        }
+        <div class="flex-1"></div>
+        <Tooltip Content="@L["Close"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.IsSidebarVisible = false">
+                <Icon Document="@ArcIcons.PanelRightClose" Size="16px" />
+            </Button>
+        </Tooltip>
+    </div>
+
+    @if (monitor == null || sftp == null)
+    {
+        <div class="flex flex-1 items-center justify-center p-6">
+            <EmptyState Icon="@ArcIcons.Server"
+                        Title="@L["SidebarSshOnlyTitle"]"
+                        Description="@L["SidebarSshOnlyDesc"]" />
+        </div>
+    }
+    else if (current == SystemMonitor.SftpTab)
+    {
+        <div class="flex min-h-0 flex-1 flex-col p-3">
+            <SftpPanel Sftp="@sftp" Store="@Store" />
+        </div>
+    }
+    else if (!monitor.HasSnapshot)
+    {
+        <div class="flex flex-col gap-3 p-3">
+            <Skeleton Shape="SkeletonShape.Rectangle" Height="72px" />
+            <Skeleton Shape="SkeletonShape.Rectangle" Height="120px" />
+            <Skeleton Shape="SkeletonShape.Rectangle" Height="120px" />
+        </div>
+    }
+    else
+    {
+        <div class="min-h-0 flex-1 overflow-y-auto p-3">
+            @switch (current)
+            {
+                case SystemMonitor.ProcessorTab:
+                    <MonitorProcessor Monitor="@monitor" />
+                    break;
+                case SystemMonitor.GpuTab:
+                    <MonitorGpu Monitor="@monitor" />
+                    break;
+                case SystemMonitor.MemoryTab:
+                    <MonitorMemory Monitor="@monitor" />
+                    break;
+                case SystemMonitor.DiskTab:
+                    <MonitorDisk Monitor="@monitor" />
+                    break;
+                case SystemMonitor.NetworkTab:
+                    <MonitorNetwork Monitor="@monitor" />
+                    break;
+                default:
+                    <MonitorOverview Monitor="@monitor" />
+                    break;
+            }
+        </div>
+    }
+</div>
+
+@code {
+    public TerminalTab Tab { get; set; } = null!;
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    sealed record Section(string Id, string LabelKey, AwAUI.Svg.SvgDocument Icon);
+
+    static readonly Section[] Sections =
+    [
+        new(SystemMonitor.OverviewTab, "SystemOverview", ArcIcons.LayoutGrid),
+        new(SystemMonitor.ProcessorTab, "Processor", ArcIcons.Cpu),
+        new(SystemMonitor.GpuTab, "GraphicsCard", ArcIcons.Gauge),
+        new(SystemMonitor.MemoryTab, "MemoryTitle", ArcIcons.Layers3),
+        new(SystemMonitor.DiskTab, "Disk", ArcIcons.Database),
+        new(SystemMonitor.NetworkTab, "NetworkTitle", ArcIcons.Globe),
+        new(SystemMonitor.SftpTab, "FileManager", ArcIcons.FolderOpen),
+    ];
+
+    static string SectionClass(bool active)
+    {
+        const string baseClass = "flex h-8 w-8 cursor-pointer items-center justify-center rounded-control transition-colors";
+        return active
+            ? baseClass + " bg-accent-subtle text-accent"
+            : baseClass + " text-secondary hover:bg-surface-muted hover:text-foreground";
+    }
+}

@@ -1,0 +1,174 @@
+@* AI assistant panel of a terminal tab: Arc ChatThread transcript plus a separate composer that is disabled
+   while a request (including its tool rounds) is running. *@
+@{
+    var ai = Tab.Ai;
+    var busy = ai.IsBusy;
+    var configured = ai.IsAiConfigured;
+}
+<div class="flex h-full min-h-0 w-[380px] shrink-0 flex-col border-l border-border bg-surface">
+    <div class="flex shrink-0 items-center gap-1 border-b border-border px-3 py-1.5">
+        <Icon Document="@ArcIcons.Sparkles" Size="16px" Class="text-accent" />
+        <text class="ml-1 text-sm font-semibold">@L["AiAssistant"]</text>
+        <div class="flex-1"></div>
+        <Tooltip Content="@L["AiAnalyzeScreen"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" Disabled="@(busy || !configured)" @onclick="() => _ = ai.AnalyzeScreenAsync()">
+                <Icon Document="@ArcIcons.Zap" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["AiCopyReply"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="CopyLastReply">
+                <Icon Document="@ArcIcons.Copy" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["AiClearChat"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" Disabled="@busy" @onclick="() => ai.Clear()">
+                <Icon Document="@ArcIcons.Eraser" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["AiOpenSettings"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Store.OpenSettings(SettingsStore.AiTab)">
+                <Icon Document="@ArcIcons.Settings" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["Close"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.IsAiVisible = false">
+                <Icon Document="@ArcIcons.X" Size="15px" />
+            </Button>
+        </Tooltip>
+    </div>
+
+    @if (!configured)
+    {
+        <div class="m-3 flex flex-col gap-2 rounded-control border border-warning/30 bg-warning-subtle px-3 py-2.5">
+            <div class="flex items-center gap-2 text-warning">
+                <Icon Document="@ArcIcons.CircleAlert" Size="15px" />
+                <text class="text-sm font-semibold">@L["AiNotConfigured"]</text>
+            </div>
+            <div class="flex">
+                <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => Store.OpenSettings(SettingsStore.AiTab)">
+                    @L["AiOpenSettings"]
+                </Button>
+            </div>
+        </div>
+    }
+
+    @* Messages is observable: ChatThread follows additions itself, so this component never reads it.
+       Markdown bubbles swallow right-clicks for their own (English, selection-only) menu, so that menu is turned
+       off and every right-click in the transcript opens this panel's menu at the pointer instead. *@
+    <div class="relative flex min-h-0 flex-1 flex-col" @onpointerdown="OnChatPointerDown">
+        <ChatThread Messages="@ai.Messages"
+                    Participants="@AiAssistant.Participants"
+                    CurrentUserId="@AiAssistant.UserId"
+                    TypingParticipantIds="@(busy ? AssistantTyping : null)"
+                    Reactions="@NoReactions"
+                    MarkdownServices="@ChatMarkdown"
+                    IsComposerVisible="false"
+                    IsAttachmentEnabled="false"
+                    Label="@L["AiAssistant"]"
+                    Class="min-h-0 flex-1" />
+        <DropdownMenu Items="@ChatMenu" Trigger="@ChatMenuAnchor" SideOffset="2f"
+                      Open="@_chatMenuOpen.Value" OpenChanged="@(open => _chatMenuOpen.Value = open)" />
+    </div>
+
+    <div class="flex shrink-0 flex-col gap-2 border-t border-border p-3">
+        @if (busy)
+        {
+            <div class="flex items-center gap-2">
+                <Progress Indeterminate="true" Size="ControlSize.Small" Class="flex-1" />
+                <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => ai.Stop()">
+                    <Icon Document="@ArcIcons.Square" Size="12px" />
+                    @L["AiStop"]
+                </Button>
+            </div>
+        }
+        <ChatComposer IsEnabled="@(!busy && configured)"
+                      IsAttachmentEnabled="false"
+                      Placeholder="@L["AiInputPlaceholder"]"
+                      OnSent="OnSent" />
+    </div>
+</div>
+
+@code {
+    public TerminalTab Tab { get; set; } = null!;
+    public AppStore Store { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+
+    static readonly IReadOnlyList<string> NoReactions = [];
+    static readonly IEnumerable<string> AssistantTyping = [AiAssistant.AssistantId];
+
+    void OnSent(ChatSendEventArgs e)
+    {
+        var text = e.Draft.Text;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        e.Handled = true;
+        _ = Tab.Ai.SendAsync(text);
+    }
+
+    void CopyLastReply()
+    {
+        if (Tab.Ai.LastReply is { } reply) _ = ClipboardService.SetTextAsync(reply);
+    }
+
+    static readonly StreamMark.AwAUI.Extensions.MarkdownServices ChatMarkdown = new()
+    {
+        Plugins = ChatThread.DefaultMarkdownServices.Plugins,
+        ContextMenu = false,
+    };
+
+    readonly State<string> _menuMessage = new("");
+    readonly State<bool> _chatMenuOpen = new(false);
+    readonly State<AwAUI.Point> _chatMenuAt = new(default(AwAUI.Point));
+
+    IReadOnlyList<ArcMenuItem> ChatMenu =>
+    [
+        new ArcMenuItem("copy", L["Copy"], Icon: ArcIcons.Copy, IsEnabled: _menuMessage.Value.Length > 0,
+            OnClick: () => _ = ClipboardService.SetTextAsync(_menuMessage.Peek())),
+        new ArcMenuItem("copy-reply", L["AiCopyReply"], Icon: ArcIcons.CopyCheck, OnClick: CopyLastReply),
+    ];
+
+    // Zero-size, non-interactive element placed where the transcript was right-clicked; the menu anchors to it.
+    AwAUI.UI.Node ChatMenuAnchor
+    {
+        get
+        {
+            var at = _chatMenuAt.Value;
+            return new AwAUI.UI.Div
+            {
+                Style = FormattableString.Invariant(
+                    $"position:absolute;left:{at.X:F1}px;top:{at.Y:F1}px;width:0;height:0;pointer-events:none;"),
+            };
+        }
+    }
+
+    // Bubbles up from the transcript even when a Markdown bubble has already handled (prevented) the press.
+    void OnChatPointerDown(PointerEvent e)
+    {
+        if (e.Button != AwAUI.Platform.PointerButtons.Right || e.CurrentTarget is not { } panel) return;
+        var origin = panel.BoundingRect;
+        _menuMessage.Value = FindMessage(e.Target)?.Text ?? "";
+        _chatMenuAt.Value = new AwAUI.Point(e.Position.X - origin.X, e.Position.Y - origin.Y);
+        _chatMenuOpen.Value = true;
+        e.PreventDefault();
+    }
+
+    // ChatThread has no per-message action hook, so map the clicked row back to its message: rows are the
+    // children of its role="log" element in message order, interleaved with day separators (three children).
+    ChatMessage? FindMessage(Element? target)
+    {
+        for (var row = target; row?.Parent is { } log; row = log)
+        {
+            if (log.GetAttribute("role") != "log") continue;
+            if (row.ChildCount == 3) return null;
+            int index = 0;
+            foreach (var child in log.Children)
+            {
+                if (ReferenceEquals(child, row)) break;
+                if (child.ChildCount != 3) index++;
+            }
+            var messages = Tab.Ai.Messages;
+            return index < messages.Count ? messages[index] : null;
+        }
+        return null;
+    }
+}

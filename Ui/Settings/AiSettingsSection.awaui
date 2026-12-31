@@ -1,0 +1,47 @@
+@* AI assistant settings: provider presets, endpoint, key, model and tool limits. *@
+@{
+    var settings = Page.Settings;
+}
+<SettingsSection Title="@L["AiSettingsTitle"]" Icon="@ArcIcons.Sparkles">
+    <div class="flex flex-col gap-2 py-2.5">
+        <text class="text-sm font-medium">@L["QuickPresets"]</text>
+        <div class="flex flex-wrap gap-2">
+            @foreach (var preset in SettingsStore.AiPresets)
+            {
+                <Button @key="preset.Id" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => Page.ApplyAiPreset(preset.Id)">
+                    @preset.Name
+                </Button>
+            }
+        </div>
+    </div>
+    <SettingRow Title="@L["AiEndpoint"]" Description="@L["AiEndpointDesc"]" Wide="true">
+        <Input Value="@settings.AiEndpoint"
+               ValueChanged="v => settings.AiEndpoint = v"
+               Placeholder="https://api.openai.com/v1" />
+    </SettingRow>
+    <SettingRow Title="@L["AiApiKey"]" Wide="true">
+        <PasswordField Class="w-full"
+                       Value="@settings.AiApiKey"
+                       ValueChanged="v => settings.AiApiKey = v"
+                       Placeholder="sk-..." />
+    </SettingRow>
+    <SettingRow Title="@L["AiModel"]" Wide="true">
+        <Input Value="@settings.AiModel"
+               ValueChanged="v => settings.AiModel = v"
+               Placeholder="gpt-4o-mini" />
+    </SettingRow>
+    <SettingRow Title="@L["AiAutoApprove"]" Description="@L["AiAutoApproveDesc"]">
+        <Switch Checked="@settings.AiAutoApproveCommands" CheckedChanged="v => settings.AiAutoApproveCommands = v" />
+    </SettingRow>
+    <SettingRow Title="@L["AiMaxToolRounds"]" Description="@L["AiMaxToolRoundsDesc"]">
+        <NumberField Value="@((double)settings.AiMaxToolRounds)"
+                     ValueChanged="v => settings.AiMaxToolRounds = (int)v"
+                     Min="1" Max="100" Step="1" />
+    </SettingRow>
+</SettingsSection>
+
+@code {
+    public SettingsStore Page { get; set; } = null!;
+
+    static LocalizationService L => LocalizationService.Instance;
+}
