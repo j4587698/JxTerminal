@@ -73,6 +73,8 @@ public sealed class JxApp : Application
             MinHeight = 560,
             Icon = LoadIcon(),
             StartupLocation = WindowStartupLocation.CenterScreen,
+            // The app draws its own title bar (AppTitleBar) but keeps the native frame: snap, shadow, resize.
+            Decorations = WindowDecorations.ExtendClientArea,
         });
 
         var window = new Window(options) { Content = new MainShell { Store = store } };

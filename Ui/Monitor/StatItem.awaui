@@ -1,8 +1,7 @@
-@* Label / value pair inside a detail grid. *@
-<div class="flex min-w-0 flex-1 items-center gap-2">
-    <text class="shrink-0 text-xs text-muted">@Label</text>
-    <div class="flex-1"></div>
-    <text class="min-w-0 truncate text-xs font-semibold" title="@Value">@Value</text>
+@* Label above value, laid out in rows of equal-width cells inside the monitor detail grids. *@
+<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+    <text class="truncate text-[11px] text-muted">@Label</text>
+    <text class="min-w-0 truncate text-sm font-semibold" title="@Value">@Value</text>
 </div>
 
 @code {

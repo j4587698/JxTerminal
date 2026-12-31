@@ -1,6 +1,6 @@
 @using JxTerminal.Services.Terminal
-@* One terminal tab: find bar, the Arc terminal view with its context menu, plain-URL links, Ctrl+wheel zoom
-   (handled by Tab.ViewBackend) and file drop, plus the disconnected overlay. *@
+@* One terminal tab: the Arc terminal view with its context menu, plain-URL links, Ctrl+wheel zoom
+   (handled by Tab.ViewBackend) and file drop, plus the floating find widget and the disconnected overlay. *@
 @{
     var searchVisible = Tab.IsSearchVisible;
     UseEffect(() =>
@@ -10,39 +10,6 @@
     }, searchVisible);
 }
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-    @if (searchVisible)
-    {
-        <div class="flex shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
-            <Icon Document="@ArcIcons.Search" Size="14px" />
-            <div class="w-64" @ref="_searchBox" @onkeydown="OnSearchKeyDown">
-                <Input Size="ControlSize.Small"
-                       Value="@Tab.SearchText"
-                       ValueChanged="v => Tab.SearchText = v"
-                       Placeholder="@L["FindPlaceholder"]" />
-            </div>
-            <Tooltip Content="@L["MatchCase"]">
-                <Button Variant="@(Tab.MatchCase ? ButtonVariant.Secondary : ButtonVariant.Ghost)" Size="ControlSize.Small" @onclick="() => Tab.MatchCase = !Tab.MatchCase">
-                    <Icon Document="@ArcIcons.ALargeSmall" Size="16px" />
-                </Button>
-            </Tooltip>
-            <text class="text-xs text-muted">@Tab.SearchSummary</text>
-            <Tooltip Content="@L["PreviousMatch"]">
-                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.PreviousMatch()">
-                    <Icon Document="@ArcIcons.ChevronUp" Size="16px" />
-                </Button>
-            </Tooltip>
-            <Tooltip Content="@L["NextMatch"]">
-                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.NextMatch()">
-                    <Icon Document="@ArcIcons.ChevronDown" Size="16px" />
-                </Button>
-            </Tooltip>
-            <div class="flex-1"></div>
-            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="CloseSearch">
-                <Icon Document="@ArcIcons.X" Size="16px" />
-            </Button>
-        </div>
-    }
-
     <div class="terminal-host flex min-h-0 min-w-0 flex-1" style="@SurfaceStyle" @ref="_terminalHost"
          @onpointerdown="OnTerminalPointerDown"
          @onpointermove="OnTerminalPointerMove"
@@ -64,6 +31,41 @@
         </ContextMenu>
     </div>
 
+    @if (searchVisible)
+    {
+        @* Floats over the terminal instead of taking a row: resizing the terminal for the bar would push
+           lines into scrollback and make the shell redraw its prompt on every open. *@
+        <div class="find-widget flex items-center gap-1 rounded-panel border border-border bg-surface-raised py-1 pl-2.5 pr-1 shadow-floating">
+            <Icon Document="@ArcIcons.Search" Size="14px" Class="text-muted" />
+            <div class="w-56" @ref="_searchBox" @onkeydown="OnSearchKeyDown">
+                <Input Size="ControlSize.Small"
+                       Value="@Tab.SearchText"
+                       ValueChanged="v => Tab.SearchText = v"
+                       Placeholder="@L["FindPlaceholder"]" />
+            </div>
+            <Tooltip Content="@L["MatchCase"]">
+                <Button Variant="@(Tab.MatchCase ? ButtonVariant.Secondary : ButtonVariant.Ghost)" Size="ControlSize.Small" @onclick="() => Tab.MatchCase = !Tab.MatchCase">
+                    <Icon Document="@ArcIcons.ALargeSmall" Size="16px" />
+                </Button>
+            </Tooltip>
+            <text class="find-summary text-xs text-muted">@Tab.SearchSummary</text>
+            <Tooltip Content="@L["PreviousMatch"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.PreviousMatch()">
+                    <Icon Document="@ArcIcons.ChevronUp" Size="16px" />
+                </Button>
+            </Tooltip>
+            <Tooltip Content="@L["NextMatch"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.NextMatch()">
+                    <Icon Document="@ArcIcons.ChevronDown" Size="16px" />
+                </Button>
+            </Tooltip>
+            <Tooltip Content="@L["CloseFind"]">
+                <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="CloseSearch">
+                    <Icon Document="@ArcIcons.X" Size="16px" />
+                </Button>
+            </Tooltip>
+        </div>
+    }
     @if (Tab.ShowOverlay)
     {
         <div class="terminal-overlay">
@@ -331,8 +333,8 @@
         {
             case "Enter":
                 e.PreventDefault();
-                if ((e.Modifiers & AwAUI.Platform.KeyModifiers.Shift) != 0) Tab.PreviousMatch();
-                else Tab.NextMatch();
+                if ((e.Modifiers & AwAUI.Platform.KeyModifiers.Shift) != 0) Tab.NextMatch();
+                else Tab.PreviousMatch();
                 break;
             case "Escape":
                 e.PreventDefault();
@@ -353,6 +355,18 @@
         align-items: center;
         justify-content: center;
         background-color: rgba(0, 0, 0, 0.55);
+    }
+
+    .find-widget {
+        position: absolute;
+        top: 8px;
+        right: 22px;
+    }
+
+    /* Fixed width so the ↑ / ↓ buttons don't shift under the pointer as "9/120" becomes "10/120". */
+    .find-summary {
+        min-width: 64px;
+        text-align: center;
     }
 
     /* The context menu wraps the view in its own trigger element; let it fill the host like the view does. */

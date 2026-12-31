@@ -22,22 +22,24 @@ else
                 @foreach (var tab in terminals.Tabs)
                 {
                     <ContextMenu @key="tab.Id" Items="@TabMenu(tab)">
-                        <div class="@TabClass(tab)" title="@tab.Title"
+                        <div class="@TabClass(tab)"
                              @onclick="() => terminals.SelectedTab = tab"
                              @onpointerup="e => OnTabPointerUp(tab, e)">
                             <StatusDot Status="@tab.StatusDot" ShowLabel="false" Size="StatusDotSize.Sm" />
                             <text class="max-w-[180px] truncate text-sm">@tab.Title</text>
                             @if (tab.HasUnseenOutput)
                             {
-                                <div class="unseen-dot" title="@L["UnseenOutput"]"></div>
+                                <div class="unseen-dot"></div>
                             }
-                            <div class="tab-close" title="@L["Close"]" @onclick="e => CloseTab(tab, e)">
-                                <Icon Document="@ArcIcons.X" Size="12px" />
-                            </div>
+                            <Tooltip Content="@L["CloseTabTooltip"]">
+                                <div class="tab-close" @onclick="e => CloseTab(tab, e)">
+                                    <Icon Document="@ArcIcons.X" Size="12px" />
+                                </div>
+                            </Tooltip>
                         </div>
                     </ContextMenu>
                 }
-                <Tooltip Content="@L["NewTab"]">
+                <Tooltip Content="@L["NewTabTooltip"]">
                     <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Store.Navigate(Pages.HostList)">
                         <Icon Document="@ArcIcons.Plus" Size="16px" />
                     </Button>
@@ -45,7 +47,7 @@ else
             </div>
             @if (selected != null)
             {
-                <Tooltip Content="@L["Find"]">
+                <Tooltip Content="@L["FindTooltip"]">
                     <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => selected.ToggleSearch()">
                         <Icon Document="@ArcIcons.Search" Size="16px" />
                     </Button>

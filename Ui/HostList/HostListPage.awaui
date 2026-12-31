@@ -53,7 +53,9 @@
                     Options="@UiOptions.ProtocolFilter"
                     Value="@UiOptions.ToValue(hosts.ProtocolFilter)"
                     ValueChanged="v => hosts.ProtocolFilter = UiOptions.ParseProtocolFilter(v)" />
-            <DropdownMenu Items="@ToolbarMenu" Align="PopperAlign.End" Trigger="@MoreTrigger" />
+            <Tooltip Content="@L["MoreActions"]">
+                <DropdownMenu Items="@ToolbarMenu" Align="PopperAlign.End" Trigger="@MoreTrigger" />
+            </Tooltip>
             <Button Variant="ButtonVariant.Secondary" Size="ControlSize.Small" @onclick="() => _ = hosts.QuickConnectLocalAsync()">
                 <Icon Document="@ArcIcons.Monitor" Size="16px" />
                 @L["QuickLocal"]

@@ -1,39 +1,45 @@
 @* NVIDIA GPU utilization, power, temperature and video memory. *@
 @{
     var s = Monitor.Data;
+    var vramPercent = SystemMonitor.Percent(s.GpuMemoryUsed, s.GpuMemoryTotal);
 }
 @if (!s.GpuDetected)
 {
-    <div class="flex flex-col items-center rounded-panel border border-border bg-surface px-4 py-8">
-        <EmptyState Icon="@ArcIcons.Gauge"
-                    Title="@L["NoNvidiaGpu"]"
-                    Description="@L["InstallNvidiaDriver"]" />
-    </div>
+    <EmptyState Icon="@ArcIcons.Gauge"
+                Title="@L["NoNvidiaGpu"]"
+                Description="@L["InstallNvidiaDriver"]"
+                Class="bg-transparent px-4 py-10" />
 }
 else
 {
     <MonitorCard>
         <div class="flex min-w-0 items-center gap-3">
-            <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-danger-subtle text-danger">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-accent">
                 <Icon Document="@ArcIcons.Gauge" Size="18px" />
             </div>
-            <text class="min-w-0 flex-1 text-sm font-bold" title="@s.GpuModel">@s.GpuModel</text>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <text class="truncate text-sm font-bold" title="@s.GpuModel">@s.GpuModel</text>
+                <text class="text-xs text-secondary">@L["Utilization"]</text>
+            </div>
+            <text class="@($"shrink-0 text-2xl font-bold {UsageClass(s.GpuUsage)}")">@($"{s.GpuUsage:0.0}%")</text>
         </div>
-        <div class="flex items-end gap-2">
-            <text class="text-3xl font-bold text-danger">@($"{s.GpuUsage:0.0}%")</text>
-            <text class="mb-1 text-xs text-muted">@L["Utilization"]</text>
-            <div class="flex-1"></div>
-            <Badge Variant="BadgeVariant.Warning">@($"{s.GpuPower:0} W")</Badge>
-            <Badge Variant="BadgeVariant.Danger">@($"{s.GpuTemp:0}°C")</Badge>
-        </div>
-        <Progress Value="@s.GpuUsage" Tone="ProgressTone.Danger" Size="ControlSize.Small" />
-        <div class="flex flex-col gap-1.5 rounded-control bg-surface-raised px-3 py-2.5">
-            <StatItem Label="@L["VideoMemory"]" Value="@($"{s.GpuMemoryUsed:0.0} / {s.GpuMemoryTotal:0.0} GB")" />
-            <Progress Value="@SystemMonitor.Percent(s.GpuMemoryUsed, s.GpuMemoryTotal)" Tone="ProgressTone.Danger" Size="ControlSize.Small" />
+        <Progress Value="@s.GpuUsage" Tone="@CapacityTone(s.GpuUsage)" Size="ControlSize.Small" />
+        <div class="flex gap-3 rounded-control bg-surface-raised px-3 py-2.5">
+            <StatItem Label="@L["Temperature"]" Value="@($"{s.GpuTemp:0}°C")" />
+            <StatItem Label="@L["PowerConsumption"]" Value="@($"{s.GpuPower:0} W")" />
             @if (s.GpuFanSpeed > 0)
             {
                 <StatItem Label="@L["FanSpeed"]" Value="@($"{s.GpuFanSpeed}%")" />
             }
+        </div>
+    </MonitorCard>
+
+    <MonitorCard Title="@L["VideoMemory"]" Icon="@ArcIcons.Layers3" Aside="@($"{s.GpuMemoryUsed:0.0} / {s.GpuMemoryTotal:0.0} GB")">
+        <div class="flex items-center gap-3">
+            <div class="min-w-0 flex-1">
+                <Progress Value="@vramPercent" Tone="@CapacityTone(vramPercent)" Size="ControlSize.Small" />
+            </div>
+            <text class="w-12 shrink-0 text-right text-xs font-semibold">@($"{vramPercent:0}%")</text>
         </div>
     </MonitorCard>
 }
@@ -42,4 +48,8 @@ else
     public SystemMonitor Monitor { get; set; } = null!;
 
     static LocalizationService L => LocalizationService.Instance;
+
+    static string UsageClass(double value) => value >= 90 ? "text-danger" : value >= 75 ? "text-warning" : "text-foreground";
+
+    static ProgressTone CapacityTone(double value) => value >= 90 ? ProgressTone.Danger : value >= 75 ? ProgressTone.Warning : ProgressTone.Accent;
 }

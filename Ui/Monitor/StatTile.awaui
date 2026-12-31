@@ -1,16 +1,16 @@
 @* A compact statistic tile: label (with optional icon), a large value and an optional caption. *@
-<div class="flex min-w-0 flex-1 flex-col gap-1 rounded-control border border-border-subtle bg-surface-raised px-3 py-2.5">
+<div class="flex min-w-0 flex-1 flex-col gap-1 rounded-control bg-surface-raised px-3 py-2.5">
     <div class="flex min-w-0 items-center gap-1.5">
         @if (Icon != null)
         {
             <Icon Document="@Icon" Size="14px" Class="@ValueClass" />
         }
-        <text class="truncate text-xs text-muted">@Label</text>
+        <text class="truncate text-[11px] text-muted">@Label</text>
     </div>
     <text class="@($"truncate text-base font-bold {ValueClass}")" title="@Value">@Value</text>
     @if (!string.IsNullOrEmpty(Caption))
     {
-        <text class="truncate text-xs text-muted" title="@Caption">@Caption</text>
+        <text class="truncate text-[11px] text-muted" title="@Caption">@Caption</text>
     }
 </div>
 

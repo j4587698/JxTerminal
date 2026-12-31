@@ -38,3 +38,9 @@
 [data-slot="arc-menu-item"]:disabled {
   opacity: 0.45 !important;
 }
+
+/* Native overflow scrollbars default to a light track; use Arc's theme-aware thumb on a transparent track. */
+* {
+  scrollbar-color: var(--arc-scrollbar-thumb) var(--arc-scrollbar-track);
+  scrollbar-width: thin;
+}

@@ -132,6 +132,8 @@ public sealed class AppStore
             ArcTheme.Apply(t =>
             {
                 t.Dark(isDark);
+                // Arc's default radii (18 / 26 / 34 px) read as bubbly in a dense desktop tool; ~6 / 9 / 12 px.
+                t.CornerScale(0.35);
                 if (!string.IsNullOrWhiteSpace(settings.AccentColor))
                 {
                     try { t.Accent(settings.AccentColor); }

@@ -1,0 +1,18 @@
+@* One resource at a glance: a usage ring (colored by load level), its name and a capacity caption. *@
+<div class="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-control bg-surface-raised px-2 pb-2.5 pt-3">
+    <ProgressRing Value="@Value" Size="60f" StrokeWidth="5f" Tone="@RingTone" ShowValue="true"
+                  ValueFormatter="@(v => $"{v:0}%")" />
+    <text class="mt-1 text-xs font-semibold">@Label</text>
+    <text class="max-w-full truncate text-[11px] text-muted">@Caption</text>
+</div>
+
+@code {
+    public string Label { get; set; } = "";
+    public string? Caption { get; set; }
+    public double Value { get; set; }
+
+    // Normal load uses the accent; only genuinely high usage turns amber / red.
+    ProgressRingTone RingTone => Value >= 90 ? ProgressRingTone.Danger
+        : Value >= 75 ? ProgressRingTone.Warning
+        : ProgressRingTone.Accent;
+}

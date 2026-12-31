@@ -27,7 +27,7 @@ public sealed class SystemMonitor : IDisposable
     /// <summary>Number of samples kept for the usage sparklines (two minutes at 2 s).</summary>
     public const int HistoryLength = 60;
 
-    private static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(2);
 
     private readonly SshSession _session;
     private readonly CancellationTokenSource _cts = new();

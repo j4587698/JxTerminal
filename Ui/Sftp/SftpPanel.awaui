@@ -25,8 +25,12 @@
                 <Icon Document="@ArcIcons.RefreshCw" Size="15px" />
             </Button>
         </Tooltip>
-        <DropdownMenu Items="@NewMenu" Align="PopperAlign.End" Trigger="@IconTrigger(ArcIcons.Plus)" />
-        <DropdownMenu Items="@UploadMenu" Align="PopperAlign.End" Trigger="@IconTrigger(ArcIcons.Upload)" />
+        <Tooltip Content="@L["NewItem"]">
+            <DropdownMenu Items="@NewMenu" Align="PopperAlign.End" Trigger="@IconTrigger(ArcIcons.Plus)" />
+        </Tooltip>
+        <Tooltip Content="@L["Upload"]">
+            <DropdownMenu Items="@UploadMenu" Align="PopperAlign.End" Trigger="@IconTrigger(ArcIcons.Upload)" />
+        </Tooltip>
         <Tooltip Content="@L["Download"]">
             <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small"
                     Disabled="@(!canActOnSelection)"

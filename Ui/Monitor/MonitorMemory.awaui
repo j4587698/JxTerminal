@@ -1,33 +1,41 @@
-@* Memory usage breakdown and swap. *@
+@* Memory usage with its two-minute trend and breakdown, plus swap. *@
 @{
     var m = Monitor;
     var s = m.Data;
+    var swapPercent = SystemMonitor.Percent(s.SwapUsed, s.SwapTotal);
 }
 <div class="flex flex-col gap-3">
-    <MonitorCard Title="@L["MemoryTitle"]" Icon="@ArcIcons.Layers3" IconClass="text-danger">
-        <div class="flex items-end gap-2">
-            <text class="text-3xl font-bold text-danger">@($"{s.RamUsage:0.0}%")</text>
-            <text class="mb-1 text-xs text-muted">@L["Utilization"]</text>
-            <div class="flex-1"></div>
-            <text class="mb-1 text-sm font-semibold">@SystemMonitor.FormatGb(s.MemUsed, s.MemTotal)</text>
+    <MonitorCard>
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-success-subtle text-success">
+                <Icon Document="@ArcIcons.Layers3" Size="18px" />
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <text class="truncate text-sm font-bold">@L["MemoryTitle"]</text>
+                <text class="text-xs text-secondary">@SystemMonitor.FormatGb(s.MemUsed, s.MemTotal)</text>
+            </div>
+            <text class="@($"shrink-0 text-2xl font-bold {UsageClass(s.RamUsage)}")">@($"{s.RamUsage:0.0}%")</text>
         </div>
-        <Progress Value="@s.RamUsage" Tone="ProgressTone.Danger" Size="ControlSize.Small" />
-        <Sparkline Values="@m.MemoryHistory" Width="0" Height="44" Tone="ChartTone.Danger"
-                   YMinimum="0" YMaximum="100" IsInteractive="false" ShowEndDot="false" ShowBaseline="false" />
-        <div class="flex flex-col gap-2 rounded-control bg-surface-raised px-3 py-2.5">
-            <div class="flex gap-4">
+        <TrendChart Label="@L["MemoryUsageTitle"]" Values="@m.MemoryHistory" Tone="ChartTone.Success" Height="64f" />
+        <div class="flex flex-col gap-2.5 rounded-control bg-surface-raised px-3 py-2.5">
+            <div class="flex gap-3">
                 <StatItem Label="@L["UsedMemory"]" Value="@($"{s.MemUsed:0.0} GB")" />
                 <StatItem Label="@L["AvailableMemory"]" Value="@($"{s.MemFree:0.0} GB")" />
             </div>
-            <div class="flex gap-4">
+            <div class="flex gap-3">
                 <StatItem Label="@L["Cache"]" Value="@($"{s.MemCached:0.0} GB")" />
                 <StatItem Label="@L["BufferMemory"]" Value="@($"{s.MemBuffers:0.0} GB")" />
             </div>
         </div>
     </MonitorCard>
 
-    <MonitorCard Title="@L["SwapPartition"]" Icon="@ArcIcons.ArrowDownUp" Badge="@SystemMonitor.FormatGb(s.SwapUsed, s.SwapTotal)">
-        <Progress Value="@SystemMonitor.Percent(s.SwapUsed, s.SwapTotal)" Tone="ProgressTone.Accent" Size="ControlSize.Small" />
+    <MonitorCard Title="@L["SwapPartition"]" Icon="@ArcIcons.ArrowDownUp" Aside="@SystemMonitor.FormatGb(s.SwapUsed, s.SwapTotal)">
+        <div class="flex items-center gap-3">
+            <div class="min-w-0 flex-1">
+                <Progress Value="@swapPercent" Tone="@CapacityTone(swapPercent)" Size="ControlSize.Small" />
+            </div>
+            <text class="w-12 shrink-0 text-right text-xs font-semibold">@($"{swapPercent:0}%")</text>
+        </div>
     </MonitorCard>
 </div>
 
@@ -35,4 +43,8 @@
     public SystemMonitor Monitor { get; set; } = null!;
 
     static LocalizationService L => LocalizationService.Instance;
+
+    static string UsageClass(double value) => value >= 90 ? "text-danger" : value >= 75 ? "text-warning" : "text-foreground";
+
+    static ProgressTone CapacityTone(double value) => value >= 90 ? ProgressTone.Danger : value >= 75 ? ProgressTone.Warning : ProgressTone.Accent;
 }

@@ -157,21 +157,27 @@ public class TerminalInteractionTests
     }
 
     [TestMethod]
-    public void TerminalTab_MatchCase_NextAndPreviousWrap()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void TerminalTab_PreviousGoesUpAndNextGoesDown(bool matchCase)
     {
         using var tab = new TerminalTab(new RecordingSession(), new TerminalSettings());
         tab.Backend.Resize(40, 5);
-        tab.Backend.Feed("ab AB ab");
-        tab.MatchCase = true;
+        tab.Backend.Feed("ab\r\nab\r\nab");
+        tab.MatchCase = matchCase;
         tab.SearchText = "ab";
 
-        Assert.AreEqual("2/2", tab.SearchSummary);
-        tab.NextMatch();
-        Assert.AreEqual("1/2", tab.SearchSummary);
-        tab.NextMatch();
-        Assert.AreEqual("2/2", tab.SearchSummary);
+        // The search starts at the newest (bottom) match; "previous" walks up, "next" walks down and wraps.
+        Assert.AreEqual("3/3", tab.SearchSummary);
         tab.PreviousMatch();
-        Assert.AreEqual("1/2", tab.SearchSummary);
+        Assert.AreEqual("2/3", tab.SearchSummary);
+        tab.PreviousMatch();
+        Assert.AreEqual("1/3", tab.SearchSummary);
+        tab.NextMatch();
+        Assert.AreEqual("2/3", tab.SearchSummary);
+        tab.NextMatch();
+        tab.NextMatch();
+        Assert.AreEqual("1/3", tab.SearchSummary);
     }
 
     [TestMethod]

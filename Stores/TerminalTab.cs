@@ -229,24 +229,11 @@ public sealed class TerminalTab : IDisposable
 
     public void ToggleSearch() => IsSearchVisible = !_isSearchVisible.Peek();
 
+    /// <summary>
+    /// Moves to the match below the current one (newer output), wrapping to the oldest. The search starts at
+    /// the newest match, so this is the "down" button / Shift+Enter.
+    /// </summary>
     public void NextMatch()
-    {
-        if (_caseMatches != null)
-        {
-            // Same direction as the backend: "next" walks up towards older output.
-            RefreshCaseMatches();
-            if (_caseMatches.Count > 0) _caseMatchIndex = (_caseMatchIndex - 1 + _caseMatches.Count) % _caseMatches.Count;
-            ShowCaseMatch();
-        }
-        else
-        {
-            Backend.NextMatch();
-        }
-
-        UpdateSearchSummary();
-    }
-
-    public void PreviousMatch()
     {
         if (_caseMatches != null)
         {
@@ -256,7 +243,25 @@ public sealed class TerminalTab : IDisposable
         }
         else
         {
+            // The Arc backend names its directions the other way round: its PreviousMatch walks down.
             Backend.PreviousMatch();
+        }
+
+        UpdateSearchSummary();
+    }
+
+    /// <summary>Moves to the match above the current one (older output), wrapping to the newest: "up" / Enter.</summary>
+    public void PreviousMatch()
+    {
+        if (_caseMatches != null)
+        {
+            RefreshCaseMatches();
+            if (_caseMatches.Count > 0) _caseMatchIndex = (_caseMatchIndex - 1 + _caseMatches.Count) % _caseMatches.Count;
+            ShowCaseMatch();
+        }
+        else
+        {
+            Backend.NextMatch();
         }
 
         UpdateSearchSummary();
@@ -785,11 +790,17 @@ public sealed class TerminalTab : IDisposable
         UiThread.Run(() =>
         {
             if (_disposed) return;
+            // While a connect attempt is still running its own outcome decides the state; a stray
+            // disconnect from an aborted attempt must not flip the tab to "disconnected".
+            if (!_isConnected.Peek() && _isConnecting.Peek()) return;
+
             var l = LocalizationService.Instance;
+            bool wasConnected = _isConnected.Peek();
             IsConnected = false;
             IsConnecting = false;
             ShowOverlay = true;
             StatusMessage = l["SessionDisconnected"];
+            if (!wasConnected) return;
             FlushPendingData();
             Backend.Feed($"\r\n[{l["SessionDisconnected"]}]\r\n");
         });
