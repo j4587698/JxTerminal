@@ -32,3 +32,9 @@
   --shadow-raised: var(--arc-shadow-raised);
   --shadow-floating: var(--arc-shadow-floating);
 }
+
+/* Arc menu items fade in with animation-fill-mode: both, which would otherwise override their disabled
+   opacity and make unavailable actions look enabled. */
+[data-slot="arc-menu-item"]:disabled {
+  opacity: 0.45 !important;
+}

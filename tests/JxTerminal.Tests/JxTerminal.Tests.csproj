@@ -9,8 +9,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.0" />
     <PackageReference Include="MSTest" Version="4.4.0" />
-    <!-- BrandIconGeneratorTests renders the app icons; SkiaSharp used to come transitively from Avalonia. -->
-    <PackageReference Include="SkiaSharp" Version="3.119.4" />
   </ItemGroup>
 
   <ItemGroup>

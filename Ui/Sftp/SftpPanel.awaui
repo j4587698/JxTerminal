@@ -4,10 +4,11 @@
     var sftp = Sftp;
     var files = sftp.Files;
     var selected = sftp.Selected;
+    var canActOnSelection = selected != null && selected.Name != "..";
 }
 <div class="flex min-h-0 flex-1 flex-col gap-2">
-    <div class="flex items-center gap-1">
-        <text class="mr-1 text-sm font-semibold">@L["FileManager"]</text>
+    <div class="sftp-toolbar flex items-center gap-0.5">
+        <text class="mr-1 shrink-0 whitespace-nowrap text-sm font-semibold">@L["FileManager"]</text>
         <div class="flex-1"></div>
         <Tooltip Content="@L["SyncTerminalPath"]">
             <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => _ = sftp.SyncWithTerminalAsync()">
@@ -28,9 +29,23 @@
         <DropdownMenu Items="@UploadMenu" Align="PopperAlign.End" Trigger="@IconTrigger(ArcIcons.Upload)" />
         <Tooltip Content="@L["Download"]">
             <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small"
-                    Disabled="@(selected == null || selected.Name == "..")"
+                    Disabled="@(!canActOnSelection)"
                     @onclick="() => { if (sftp.Selected is { } item) _ = sftp.DownloadAsync(item); }">
                 <Icon Document="@ArcIcons.Download" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["RenameItem"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small"
+                    Disabled="@(!canActOnSelection)"
+                    @onclick="() => { if (sftp.Selected is { } item) _ = sftp.RenameAsync(item); }">
+                <Icon Document="@ArcIcons.Pencil" Size="15px" />
+            </Button>
+        </Tooltip>
+        <Tooltip Content="@L["Delete"]">
+            <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small"
+                    Disabled="@(!canActOnSelection)"
+                    @onclick="() => { if (sftp.Selected is { } item) _ = sftp.DeleteAsync(item); }">
+                <Icon Document="@ArcIcons.Trash2" Size="15px" />
             </Button>
         </Tooltip>
     </div>
@@ -57,31 +72,33 @@
         <Progress Indeterminate="true" Size="ControlSize.Small" />
     }
 
-    <ContextMenu Items="@BackgroundMenu" Class="flex min-h-0 flex-1 flex-col">
-        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-control border border-border-subtle"
-             title="@L["SftpDropHint"]"
-             @ondragover="OnDragOver"
-             @ondrop="OnDrop">
-            @foreach (var item in files)
-            {
-                <ContextMenu @key="item.Path" Items="@FileMenu(item)">
-                    <div class="@RowClass(selected?.Path == item.Path)"
-                         @onclick="() => sftp.Selected = item"
-                         @ondblclick="() => _ = sftp.OpenAsync(item)">
-                        <Icon Document="@UiIcons.For(item.Icon)" Size="16px" Class="@(item.IsDirectory ? "text-accent" : "text-muted")" />
-                        <text class="min-w-0 flex-1 truncate text-sm" title="@item.Name">@item.Name</text>
-                        <text class="shrink-0 text-xs text-muted">@item.DisplaySize</text>
+    <div class="sftp-list flex min-h-0 flex-1 flex-col">
+        <ContextMenu Items="@BackgroundMenu">
+            <div class="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-control border border-border-subtle"
+                 title="@L["SftpDropHint"]"
+                 @ondragover="OnDragOver"
+                 @ondrop="OnDrop">
+                @foreach (var item in files)
+                {
+                    <ContextMenu @key="item.Path" Items="@FileMenu(item)">
+                        <div class="@RowClass(selected?.Path == item.Path)"
+                             @onclick="() => sftp.Selected = item"
+                             @ondblclick="() => _ = sftp.OpenAsync(item)">
+                            <Icon Document="@UiIcons.For(item.Icon)" Size="16px" Class="@(item.IsDirectory ? "text-accent" : "text-muted")" />
+                            <text class="min-w-0 flex-1 truncate text-sm" title="@item.Name">@item.Name</text>
+                            <text class="shrink-0 text-xs text-muted">@item.DisplaySize</text>
+                        </div>
+                    </ContextMenu>
+                }
+                @if (files.Count == 0 && !sftp.IsLoading)
+                {
+                    <div class="flex flex-1 items-center justify-center p-6">
+                        <text class="text-center text-xs text-muted">@L["SftpDropHint"]</text>
                     </div>
-                </ContextMenu>
-            }
-            @if (files.Count == 0 && !sftp.IsLoading)
-            {
-                <div class="flex flex-1 items-center justify-center p-6">
-                    <text class="text-center text-xs text-muted">@L["SftpDropHint"]</text>
-                </div>
-            }
-        </div>
-    </ContextMenu>
+                }
+            </div>
+        </ContextMenu>
+    </div>
 
     @if (sftp.HasActiveTransfers)
     {
@@ -208,3 +225,19 @@
         return menu;
     }
 }
+
+<style>
+    /* The background context menu wraps the list in its own trigger element; let it fill the panel. */
+    .sftp-list ::deep > [data-slot="arc-context-menu-trigger"] {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0%;
+        min-height: 0;
+    }
+
+    /* Eight icon-only actions share the narrow sidebar with the title: drop the text-button side padding. */
+    .sftp-toolbar ::deep button {
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+</style>

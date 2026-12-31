@@ -52,16 +52,23 @@
         </div>
     }
 
-    @* Messages is observable: ChatThread follows additions itself, so this component never reads it. *@
-    <ChatThread Messages="@ai.Messages"
-                Participants="@AiAssistant.Participants"
-                CurrentUserId="@AiAssistant.UserId"
-                TypingParticipantIds="@(busy ? AssistantTyping : null)"
-                Reactions="@NoReactions"
-                IsComposerVisible="false"
-                IsAttachmentEnabled="false"
-                Label="@L["AiAssistant"]"
-                Class="min-h-0 flex-1" />
+    @* Messages is observable: ChatThread follows additions itself, so this component never reads it.
+       Markdown bubbles swallow right-clicks for their own (English, selection-only) menu, so that menu is turned
+       off and every right-click in the transcript opens this panel's menu at the pointer instead. *@
+    <div class="relative flex min-h-0 flex-1 flex-col" @onpointerdown="OnChatPointerDown">
+        <ChatThread Messages="@ai.Messages"
+                    Participants="@AiAssistant.Participants"
+                    CurrentUserId="@AiAssistant.UserId"
+                    TypingParticipantIds="@(busy ? AssistantTyping : null)"
+                    Reactions="@NoReactions"
+                    MarkdownServices="@ChatMarkdown"
+                    IsComposerVisible="false"
+                    IsAttachmentEnabled="false"
+                    Label="@L["AiAssistant"]"
+                    Class="min-h-0 flex-1" />
+        <DropdownMenu Items="@ChatMenu" Trigger="@ChatMenuAnchor" SideOffset="2f"
+                      Open="@_chatMenuOpen.Value" OpenChanged="@(open => _chatMenuOpen.Value = open)" />
+    </div>
 
     <div class="flex shrink-0 flex-col gap-2 border-t border-border p-3">
         @if (busy)
@@ -101,5 +108,67 @@
     void CopyLastReply()
     {
         if (Tab.Ai.LastReply is { } reply) _ = ClipboardService.SetTextAsync(reply);
+    }
+
+    static readonly StreamMark.AwAUI.Extensions.MarkdownServices ChatMarkdown = new()
+    {
+        Plugins = ChatThread.DefaultMarkdownServices.Plugins,
+        ContextMenu = false,
+    };
+
+    readonly State<string> _menuMessage = new("");
+    readonly State<bool> _chatMenuOpen = new(false);
+    readonly State<AwAUI.Point> _chatMenuAt = new(default(AwAUI.Point));
+
+    IReadOnlyList<ArcMenuItem> ChatMenu =>
+    [
+        new ArcMenuItem("copy", L["Copy"], Icon: ArcIcons.Copy, IsEnabled: _menuMessage.Value.Length > 0,
+            OnClick: () => _ = ClipboardService.SetTextAsync(_menuMessage.Peek())),
+        new ArcMenuItem("copy-reply", L["AiCopyReply"], Icon: ArcIcons.CopyCheck, OnClick: CopyLastReply),
+    ];
+
+    // Zero-size, non-interactive element placed where the transcript was right-clicked; the menu anchors to it.
+    AwAUI.UI.Node ChatMenuAnchor
+    {
+        get
+        {
+            var at = _chatMenuAt.Value;
+            return new AwAUI.UI.Div
+            {
+                Style = FormattableString.Invariant(
+                    $"position:absolute;left:{at.X:F1}px;top:{at.Y:F1}px;width:0;height:0;pointer-events:none;"),
+            };
+        }
+    }
+
+    // Bubbles up from the transcript even when a Markdown bubble has already handled (prevented) the press.
+    void OnChatPointerDown(PointerEvent e)
+    {
+        if (e.Button != AwAUI.Platform.PointerButtons.Right || e.CurrentTarget is not { } panel) return;
+        var origin = panel.BoundingRect;
+        _menuMessage.Value = FindMessage(e.Target)?.Text ?? "";
+        _chatMenuAt.Value = new AwAUI.Point(e.Position.X - origin.X, e.Position.Y - origin.Y);
+        _chatMenuOpen.Value = true;
+        e.PreventDefault();
+    }
+
+    // ChatThread has no per-message action hook, so map the clicked row back to its message: rows are the
+    // children of its role="log" element in message order, interleaved with day separators (three children).
+    ChatMessage? FindMessage(Element? target)
+    {
+        for (var row = target; row?.Parent is { } log; row = log)
+        {
+            if (log.GetAttribute("role") != "log") continue;
+            if (row.ChildCount == 3) return null;
+            int index = 0;
+            foreach (var child in log.Children)
+            {
+                if (ReferenceEquals(child, row)) break;
+                if (child.ChildCount != 3) index++;
+            }
+            var messages = Tab.Ai.Messages;
+            return index < messages.Count ? messages[index] : null;
+        }
+        return null;
     }
 }

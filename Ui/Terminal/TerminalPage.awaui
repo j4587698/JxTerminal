@@ -22,7 +22,9 @@ else
                 @foreach (var tab in terminals.Tabs)
                 {
                     <ContextMenu @key="tab.Id" Items="@TabMenu(tab)">
-                        <div class="@TabClass(tab)" title="@tab.Title" @onclick="() => terminals.SelectedTab = tab">
+                        <div class="@TabClass(tab)" title="@tab.Title"
+                             @onclick="() => terminals.SelectedTab = tab"
+                             @onpointerup="e => OnTabPointerUp(tab, e)">
                             <StatusDot Status="@tab.StatusDot" ShowLabel="false" Size="StatusDotSize.Sm" />
                             <text class="max-w-[180px] truncate text-sm">@tab.Title</text>
                             @if (tab.HasUnseenOutput)
@@ -97,14 +99,24 @@ else
         Store.Terminals.Close(tab);
     }
 
+    // Middle click closes a tab, as in browsers.
+    void OnTabPointerUp(TerminalTab tab, PointerEvent e)
+    {
+        if (e.Button != AwAUI.Platform.PointerButtons.Middle) return;
+        e.PreventDefault();
+        Store.Terminals.Close(tab);
+    }
+
     IReadOnlyList<ArcMenuItem> TabMenu(TerminalTab tab)
     {
         var terminals = Store.Terminals;
+        var connection = tab.IsConnected
+            ? new ArcMenuItem("disconnect", L["Disconnect"], Icon: ArcIcons.Unlink, OnClick: () => tab.Disconnect())
+            : new ArcMenuItem("connect", L["Connect"], Icon: ArcIcons.Link, IsEnabled: !tab.IsConnecting, OnClick: () => _ = tab.Reconnect());
         return
         [
             new ArcMenuItem("duplicate", L["DuplicateTab"], Icon: ArcIcons.Copy, IsEnabled: tab.ConnectionInfo != null, OnClick: () => terminals.Duplicate(tab)),
-            new ArcMenuItem("reconnect", L["Reconnect"], Icon: ArcIcons.RotateCw, OnClick: () => _ = tab.Reconnect()),
-            new ArcMenuItem("disconnect", L["Disconnect"], Icon: ArcIcons.Unlink, OnClick: () => tab.Disconnect()),
+            connection,
             ArcMenuItem.Separator(),
             new ArcMenuItem("close", L["Close"], Icon: ArcIcons.X, OnClick: () => terminals.Close(tab)),
             new ArcMenuItem("close-others", L["CloseOtherTabs"], OnClick: () => terminals.CloseOthers(tab)),

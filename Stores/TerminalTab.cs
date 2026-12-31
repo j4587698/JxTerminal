@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -29,6 +31,7 @@ public sealed class TerminalTab : IDisposable
     private readonly State<bool> _isSearchVisible = new(false);
     private readonly State<string> _searchText = new("");
     private readonly State<string> _searchSummary = new("");
+    private readonly State<bool> _matchCase = new(false);
     private readonly State<string> _currentWorkingDirectory = new("");
     private readonly State<bool> _isSidebarVisible = new(false);
     private readonly State<bool> _isAiVisible = new(false);
@@ -52,6 +55,7 @@ public sealed class TerminalTab : IDisposable
 
         Backend = new ManagedVtBackend(80, 24, Math.Max(0, settings.ScrollbackLines));
         Backend.Palette = TerminalPaletteMapper.ToPalette(settings.ColorScheme);
+        ViewBackend = new TerminalViewBackend(Backend, ZoomFont);
         ApplyCursorStyle();
 
         Title = session switch
@@ -109,6 +113,10 @@ public sealed class TerminalTab : IDisposable
     public TerminalSettings Settings { get; }
     public SavedConnection? ConnectionInfo { get; }
     public ManagedVtBackend Backend { get; }
+
+    /// <summary>What the terminal view renders and drives: <see cref="Backend"/> plus Ctrl+wheel zoom.</summary>
+    public ITerminalBackend ViewBackend { get; }
+
     public AnsiModeTracker Modes { get; } = new();
 
     public bool IsSshSession => Session is SshSession;
@@ -197,8 +205,22 @@ public sealed class TerminalTab : IDisposable
         set
         {
             _searchText.Value = value ?? string.Empty;
-            Backend.Search(value);
-            UpdateSearchSummary();
+            RunSearch();
+        }
+    }
+
+    /// <summary>
+    /// Case-sensitive find. The Arc backend only searches case-insensitively, so this mode scans the scrollback
+    /// itself and marks the current match with the selection instead of the backend's match highlights.
+    /// </summary>
+    public bool MatchCase
+    {
+        get => _matchCase.Value;
+        set
+        {
+            if (_matchCase.Peek() == value) return;
+            _matchCase.Value = value;
+            RunSearch();
         }
     }
 
@@ -209,20 +231,150 @@ public sealed class TerminalTab : IDisposable
 
     public void NextMatch()
     {
-        Backend.NextMatch();
+        if (_caseMatches != null)
+        {
+            // Same direction as the backend: "next" walks up towards older output.
+            RefreshCaseMatches();
+            if (_caseMatches.Count > 0) _caseMatchIndex = (_caseMatchIndex - 1 + _caseMatches.Count) % _caseMatches.Count;
+            ShowCaseMatch();
+        }
+        else
+        {
+            Backend.NextMatch();
+        }
+
         UpdateSearchSummary();
     }
 
     public void PreviousMatch()
     {
-        Backend.PreviousMatch();
+        if (_caseMatches != null)
+        {
+            RefreshCaseMatches();
+            if (_caseMatches.Count > 0) _caseMatchIndex = (_caseMatchIndex + 1) % _caseMatches.Count;
+            ShowCaseMatch();
+        }
+        else
+        {
+            Backend.PreviousMatch();
+        }
+
         UpdateSearchSummary();
+    }
+
+    // Case-sensitive matches (absolute row, inclusive columns); null while the backend search is in use.
+    private List<(long Row, int Start, int End)>? _caseMatches;
+    private int _caseMatchIndex = -1;
+
+    private void RunSearch()
+    {
+        var needle = _searchText.Peek();
+        if (_matchCase.Peek() && needle.Length > 0)
+        {
+            Backend.Search(null);
+            _caseMatches = FindCaseSensitiveMatches(needle);
+            _caseMatchIndex = _caseMatches.Count - 1;
+            ShowCaseMatch();
+        }
+        else
+        {
+            if (_caseMatches != null)
+            {
+                _caseMatches = null;
+                _caseMatchIndex = -1;
+                Backend.ClearSelection();
+            }
+
+            Backend.Search(needle);
+        }
+
+        UpdateSearchSummary();
+    }
+
+    /// <summary>Output may have arrived since the last scan; rescan but keep the position.</summary>
+    [MemberNotNull(nameof(_caseMatches))]
+    private void RefreshCaseMatches()
+    {
+        var needle = _searchText.Peek();
+        _caseMatches = FindCaseSensitiveMatches(needle);
+        if (_caseMatchIndex >= _caseMatches.Count) _caseMatchIndex = _caseMatches.Count - 1;
+        if (_caseMatchIndex < 0 && _caseMatches.Count > 0) _caseMatchIndex = _caseMatches.Count - 1;
+    }
+
+    /// <summary>
+    /// Scans every scrollback and screen row page by page (frames only expose the viewport), then restores
+    /// the viewport. Columns are grid cells, so wide glyphs are handled.
+    /// </summary>
+    private List<(long Row, int Start, int End)> FindCaseSensitiveMatches(string needle)
+    {
+        var matches = new List<(long Row, int Start, int End)>();
+        if (needle.Length == 0) return matches;
+
+        var scrollbar = Backend.CaptureFrame().Scrollbar;
+        bool wasAtBottom = scrollbar.IsAtBottom;
+        long savedOffset = scrollbar.Offset;
+
+        long next = 0;
+        while (next < scrollbar.TotalRows)
+        {
+            Backend.Scroll(ViewportScroll.ToRow(next));
+            var frame = Backend.CaptureFrame();
+            long top = frame.Scrollbar.Offset;
+            for (int i = 0; i < frame.Rows.Length; i++)
+            {
+                long row = top + i;
+                if (row < next || row >= frame.Scrollbar.TotalRows) continue;
+                var text = TerminalInteraction.RowText(frame.Rows[i], out var columns);
+                for (int at = text.IndexOf(needle, StringComparison.Ordinal); at >= 0; at = text.IndexOf(needle, at + needle.Length, StringComparison.Ordinal))
+                {
+                    matches.Add((row, columns[at], TerminalInteraction.EndColumn(frame.Rows[i], columns, at + needle.Length - 1)));
+                }
+            }
+
+            if (frame.Rows.Length == 0) break;
+            next = top + frame.Rows.Length;
+        }
+
+        Backend.Scroll(wasAtBottom ? ViewportScroll.Bottom : ViewportScroll.ToRow(savedOffset));
+        return matches;
+    }
+
+    private void ShowCaseMatch()
+    {
+        if (_caseMatches is not { Count: > 0 } matches || _caseMatchIndex < 0)
+        {
+            Backend.ClearSelection();
+            return;
+        }
+
+        var match = matches[_caseMatchIndex];
+        var scrollbar = Backend.CaptureFrame().Scrollbar;
+        if (match.Row < scrollbar.Offset || match.Row >= scrollbar.Offset + scrollbar.VisibleRows)
+        {
+            Backend.Scroll(ViewportScroll.ToRow(Math.Max(0, match.Row - scrollbar.VisibleRows / 2)));
+            scrollbar = Backend.CaptureFrame().Scrollbar;
+        }
+
+        int viewRow = (int)(match.Row - scrollbar.Offset);
+        Backend.Select(SelectionRequest.Range(new ViewportPoint(match.Start, viewRow), new ViewportPoint(match.End, viewRow)));
     }
 
     private void UpdateSearchSummary()
     {
+        if (string.IsNullOrEmpty(_searchText.Peek()))
+        {
+            _searchSummary.Value = string.Empty;
+            return;
+        }
+
+        if (_caseMatches != null)
+        {
+            _searchSummary.Value = _caseMatches.Count == 0 ? "0/0" : $"{_caseMatchIndex + 1}/{_caseMatches.Count}";
+            return;
+        }
+
         var search = Backend.CaptureFrame().Search;
-        if (search is null || string.IsNullOrEmpty(_searchText.Peek()))
+        if (search is null)
         {
             _searchSummary.Value = string.Empty;
             return;
@@ -379,7 +531,7 @@ public sealed class TerminalTab : IDisposable
         }
     }
 
-    // ---------------- Selection ----------------
+    // ---------------- Selection, clipboard and terminal menu ----------------
 
     /// <summary>Copies the current terminal selection to the clipboard (copy-on-select).</summary>
     public async Task CopySelectionAsync()
@@ -389,6 +541,56 @@ public sealed class TerminalTab : IDisposable
         {
             await ClipboardService.SetTextAsync(text);
         }
+    }
+
+    /// <summary>Sends text as a paste (bracketed when the remote program asked for it).</summary>
+    public void PasteText(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        Backend.ClearSelection();
+        SendBytes(TerminalInputEncoder.EncodePaste(text, Backend.BracketedPasteMode));
+    }
+
+    public async Task PasteFromClipboardAsync() => PasteText(await ClipboardService.GetTextAsync());
+
+    /// <summary>Files dropped onto the terminal: their quoted paths are typed at the cursor.</summary>
+    public void PasteDroppedPaths(IEnumerable<string?> paths)
+    {
+        var text = TerminalInteraction.FormatDroppedPaths(paths);
+        if (text.Length == 0) return;
+        Backend.ClearSelection();
+        SendBytes(Encoding.UTF8.GetBytes(text));
+    }
+
+    public void SelectAll() => Backend.Select(SelectionRequest.All());
+
+    /// <summary>Asks the remote shell to clear its screen (Ctrl+L).</summary>
+    public void ClearScreen() => SendInput("\x0c");
+
+    /// <summary>Clears the local screen and scrollback; the remote side is not involved.</summary>
+    public void ClearScrollback()
+    {
+        Backend.ClearSelection();
+        Backend.Feed("\x1b[H\x1b[2J\x1b[3J");
+        Backend.Scroll(ViewportScroll.Bottom);
+        if (_searchText.Peek().Length > 0) RunSearch();
+    }
+
+    /// <summary>Ctrl+wheel: changes the (shared, persisted) terminal font size by whole points.</summary>
+    public void ZoomFont(int steps)
+    {
+        var size = TerminalInteraction.ZoomFontSize(Settings.FontSize, steps);
+        if (Math.Abs(size - Settings.FontSize) > 0.001) Settings.FontSize = size;
+    }
+
+    /// <summary>
+    /// Cell size in pixels, reported to the remote side with the window size (and used for inline images).
+    /// The view only sets it on a bare <see cref="ManagedVtBackend"/>, not through <see cref="ViewBackend"/>.
+    /// </summary>
+    public void SetCellPixelSize(int width, int height)
+    {
+        Backend.CellPixelWidth = Math.Max(1, width);
+        Backend.CellPixelHeight = Math.Max(1, height);
     }
 
     /// <summary>Called by the terminal view when its character grid changes.</summary>
@@ -642,7 +844,7 @@ public sealed class TerminalTab : IDisposable
             if (_disposed) return;
             Backend.Palette = TerminalPaletteMapper.ToPalette(Settings.ColorScheme);
             // Re-run the current search: it also raises FrameChanged so the view repaints with the new palette.
-            Backend.Search(_searchText.Peek());
+            Backend.Search(_caseMatches != null ? null : _searchText.Peek());
         });
     }
 

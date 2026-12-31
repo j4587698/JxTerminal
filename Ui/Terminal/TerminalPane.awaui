@@ -1,4 +1,6 @@
-@* One terminal tab: find bar, the Arc terminal view and the disconnected overlay. *@
+@using JxTerminal.Services.Terminal
+@* One terminal tab: find bar, the Arc terminal view with its context menu, plain-URL links, Ctrl+wheel zoom
+   (handled by Tab.ViewBackend) and file drop, plus the disconnected overlay. *@
 @{
     var searchVisible = Tab.IsSearchVisible;
     UseEffect(() =>
@@ -18,6 +20,11 @@
                        ValueChanged="v => Tab.SearchText = v"
                        Placeholder="@L["FindPlaceholder"]" />
             </div>
+            <Tooltip Content="@L["MatchCase"]">
+                <Button Variant="@(Tab.MatchCase ? ButtonVariant.Secondary : ButtonVariant.Ghost)" Size="ControlSize.Small" @onclick="() => Tab.MatchCase = !Tab.MatchCase">
+                    <Icon Document="@ArcIcons.ALargeSmall" Size="16px" />
+                </Button>
+            </Tooltip>
             <text class="text-xs text-muted">@Tab.SearchSummary</text>
             <Tooltip Content="@L["PreviousMatch"]">
                 <Button Variant="ButtonVariant.Ghost" Size="ControlSize.Small" @onclick="() => Tab.PreviousMatch()">
@@ -36,15 +43,25 @@
         </div>
     }
 
-    <div class="flex min-h-0 min-w-0 flex-1" style="@SurfaceStyle" @ref="_terminalHost" @onpointerup="OnTerminalPointerUp">
-        <TerminalView Backend="@Tab.Backend"
-                      FillContainer="true"
-                      ShowBorder="false"
-                      FontFamily="@Settings.FontFamily"
-                      FontSize="@((float)Settings.FontSize)"
-                      ForwardBackendOutput="true"
-                      OnData="@Tab.SendBytes"
-                      OnViewportSizeChanged="@Tab.OnViewportSizeChanged" />
+    <div class="terminal-host flex min-h-0 min-w-0 flex-1" style="@SurfaceStyle" @ref="_terminalHost"
+         @onpointerdown="OnTerminalPointerDown"
+         @onpointermove="OnTerminalPointerMove"
+         @onpointerleave="OnTerminalPointerLeave"
+         @onpointerup="OnTerminalPointerUp"
+         @ondragover="OnDragOver"
+         @ondrop="OnDrop">
+        <ContextMenu Items="@TerminalMenu">
+            <TerminalView Backend="@Tab.ViewBackend"
+                          FillContainer="true"
+                          ShowBorder="false"
+                          FontFamily="@Settings.FontFamily"
+                          FontSize="@((float)Settings.FontSize)"
+                          HoveredLink="@_hoveredLink.Value"
+                          ForwardBackendOutput="true"
+                          OnData="@Tab.SendBytes"
+                          OnLinkClick="@TerminalInteraction.OpenUrl"
+                          OnViewportSizeChanged="@OnViewportSizeChanged" />
+        </ContextMenu>
     </div>
 
     @if (Tab.ShowOverlay)
@@ -71,21 +88,235 @@
 
     static LocalizationService L => LocalizationService.Instance;
 
+    // Mirrors TerminalView's defaults; its hit-testing is private, so link hover repeats it.
+    const float TerminalPadding = 8f;
+    const double TerminalLineHeight = 1.25;
+
     readonly Ref<Element> _searchBox = new();
     readonly Ref<Element> _terminalHost = new();
+    readonly State<IReadOnlyList<CellSpan>?> _hoveredLink = new(null);
+    readonly State<string> _menuSelection = new("");
+
+    UIRoot? _root;
+    IReadOnlyList<CellSpan> _selectionToRestore = [];
+    bool _restoreSelectionOnRelease;
+    string? _lastOpenedUrl;
+    long _lastOpenedAt;
 
     TerminalSettings Settings => Store.Settings;
 
     string SurfaceStyle => $"background-color: {Tab.Settings.ColorScheme.Background.ToCss()}";
 
-    protected override void OnMount() => FocusTerminal();
+    protected override void OnMount()
+    {
+        FocusTerminal();
+        _root = Root;
+        if (_root != null) _root.Input.PreviewPointerDown += OnPreviewPointerDown;
+    }
+
+    protected override void OnUnmount()
+    {
+        if (_root != null) _root.Input.PreviewPointerDown -= OnPreviewPointerDown;
+        _root = null;
+    }
 
     void FocusTerminal() => UiThread.Post(() => ElementFocus.FocusTerminalSurface(_terminalHost.Current));
 
+    // ---------------- Context menu ----------------
+
+    IReadOnlyList<ArcMenuItem> TerminalMenu
+    {
+        get
+        {
+            bool hasSelection = _menuSelection.Value.Length > 0;
+            return
+            [
+                new ArcMenuItem("copy", L["Copy"], Shortcut: "Ctrl+Shift+C", Icon: ArcIcons.Copy, IsEnabled: hasSelection,
+                    OnClick: () => RunMenu(() => _ = ClipboardService.SetTextAsync(_menuSelection.Peek()))),
+                new ArcMenuItem("paste", L["Paste"], Shortcut: "Ctrl+Shift+V", Icon: ArcIcons.ClipboardPaste,
+                    OnClick: () => RunMenu(() => _ = Tab.PasteFromClipboardAsync())),
+                new ArcMenuItem("paste-selection", L["PasteSelection"], Icon: ArcIcons.Type, IsEnabled: hasSelection,
+                    OnClick: () => RunMenu(() => Tab.PasteText(_menuSelection.Peek()))),
+                ArcMenuItem.Separator(),
+                new ArcMenuItem("select-all", L["SelectAll"], Icon: ArcIcons.TextSelect, OnClick: () => RunMenu(Tab.SelectAll)),
+                new ArcMenuItem("clear-screen", L["ClearScreen"], Icon: ArcIcons.Eraser, OnClick: () => RunMenu(Tab.ClearScreen)),
+                new ArcMenuItem("clear-scrollback", L["ClearScrollback"], Icon: ArcIcons.Trash2, OnClick: () => RunMenu(Tab.ClearScrollback)),
+            ];
+        }
+    }
+
+    void RunMenu(Action action)
+    {
+        action();
+        FocusTerminal();
+    }
+
+    // The view treats every button press as the start of a new selection, which would clear the text the
+    // menu is about to copy. Root-level preview runs first: remember the selection and restore it on release.
+    void OnPreviewPointerDown(PointerEvent e)
+    {
+        bool secondary = e.Button == AwAUI.Platform.PointerButtons.Right
+            || (e.Button == AwAUI.Platform.PointerButtons.Left && (e.Modifiers & AwAUI.Platform.KeyModifiers.Control) != 0);
+        if (!secondary || e.Target is not { } surface || !IsTerminalSurface(surface)) return;
+        // With mouse reporting on, the click belongs to the remote program and no menu opens (Shift bypasses it).
+        if (Tab.Backend.InputModes.MouseTracking != TerminalMouseTrackingMode.None
+            && (e.Modifiers & AwAUI.Platform.KeyModifiers.Shift) == 0) return;
+
+        _menuSelection.Value = Tab.Backend.GetSelectedText();
+        _selectionToRestore = Tab.Backend.CaptureFrame().Selection;
+        _restoreSelectionOnRelease = true;
+        // The menu is modal: without capture the release would hit its overlay, and the view would keep
+        // extending a selection on every later mouse move.
+        surface.SetPointerCapture(e.PointerId);
+    }
+
+    bool IsTerminalSurface(Element element)
+    {
+        if (element.GetAttribute("data-slot") != "arc-terminal-surface") return false;
+        for (var e = element.Parent; e != null; e = e.Parent)
+        {
+            if (ReferenceEquals(e, _terminalHost.Current)) return true;
+        }
+        return false;
+    }
+
     void OnTerminalPointerUp(PointerEvent e)
     {
+        if (_restoreSelectionOnRelease)
+        {
+            _restoreSelectionOnRelease = false;
+            RestoreSelection();
+            return;
+        }
+
         if (Settings.CopyOnSelect) _ = Tab.CopySelectionAsync();
     }
+
+    void RestoreSelection()
+    {
+        var spans = _selectionToRestore;
+        _selectionToRestore = [];
+        if (spans.Count == 0) return;
+        var first = spans.MinBy(s => s.Row);
+        var last = spans.MaxBy(s => s.Row);
+        Tab.Backend.Select(SelectionRequest.Range(
+            new ViewportPoint(first.StartColumn, first.Row),
+            new ViewportPoint(last.EndColumn, last.Row)));
+    }
+
+    // ---------------- Links ----------------
+
+    void OnTerminalPointerDown(PointerEvent e)
+    {
+        if (e.DefaultPrevented || e.Button != AwAUI.Platform.PointerButtons.Left || e.Modifiers != AwAUI.Platform.KeyModifiers.None) return;
+        // OSC 8 hyperlinks are opened by the view itself.
+        if (LinkAt(e) is not { IsOsc: false } link) return;
+        long now = Environment.TickCount64;
+        if (link.Url == _lastOpenedUrl && now - _lastOpenedAt < 800) return; // second press of a double-click
+        _lastOpenedUrl = link.Url;
+        _lastOpenedAt = now;
+        TerminalInteraction.OpenUrl(link.Url);
+    }
+
+    void OnTerminalPointerMove(PointerEvent e)
+    {
+        if (e.Buttons != AwAUI.Platform.PointerButtons.None) return;
+        SetHoveredLink(LinkAt(e)?.Span);
+    }
+
+    void OnTerminalPointerLeave(PointerEvent e)
+    {
+        SetHoveredLink(null);
+    }
+
+    void SetHoveredLink(CellSpan? span)
+    {
+        var current = _hoveredLink.Peek();
+        if (span is { } s ? current is [var c] && c == s : current is null) return;
+        _hoveredLink.Value = span is { } value ? [value] : null;
+    }
+
+    (string Url, CellSpan Span, bool IsOsc)? LinkAt(PointerEvent e)
+    {
+        var backend = Tab.Backend;
+        if (backend.InputModes.MouseTracking != TerminalMouseTrackingMode.None
+            && (e.Modifiers & AwAUI.Platform.KeyModifiers.Shift) == 0) return null;
+        if (CellAt(e) is not { } cell) return null;
+
+        var frame = backend.CaptureFrame();
+        if (cell.Row >= frame.Rows.Length) return null;
+        var row = frame.Rows[cell.Row];
+        if (cell.Column >= row.Cells.Length) return null;
+
+        if (OscLinkOf(frame, row, cell.Column) is { } osc)
+        {
+            int start = cell.Column, end = cell.Column;
+            while (start > 0 && OscLinkOf(frame, row, start - 1) == osc) start--;
+            while (end + 1 < row.Cells.Length && OscLinkOf(frame, row, end + 1) == osc) end++;
+            return (osc, new CellSpan(cell.Row, start, end), true);
+        }
+
+        return TerminalInteraction.FindUrlAt(row, cell.Column) is { } url
+            ? (url.Url, new CellSpan(cell.Row, url.StartColumn, url.EndColumn), false)
+            : null;
+    }
+
+    static string? OscLinkOf(FrameSnapshot frame, RowSnapshot row, int column)
+    {
+        ulong cell = row.Cells[column];
+        if (!TCell.Hyperlink(cell)) return null;
+        int style = TCell.StyleIndex(cell);
+        return style < row.Styles.Length ? frame.LinkOf(row.Styles[style]) : null;
+    }
+
+    ViewportPoint? CellAt(PointerEvent e)
+    {
+        if (e.Target is not { } surface || !IsTerminalSurface(surface) || CellMetricsNow() is not { } metrics) return null;
+        var rect = surface.BoundingRect;
+        if (!rect.IsFinite || rect.Width <= 0f) rect = surface.GetBoundingClientRect();
+        float x = e.Position.X - rect.Left - TerminalPadding;
+        float y = e.Position.Y - rect.Top - TerminalPadding;
+        if (x < 0 || y < 0) return null;
+        int column = (int)(x / MathF.Max(1f, metrics.CellWidth));
+        int row = (int)(y / MathF.Max(1f, metrics.CellHeight));
+        return column < Tab.Backend.Columns && row < Tab.Backend.Rows ? new ViewportPoint(column, row) : null;
+    }
+
+    // Same cached metrics instance the view resolves for its current font.
+    CellMetrics? CellMetricsNow()
+    {
+        if (Root?.TextEngine is not { } engine) return null;
+        float size = Math.Clamp((float)Settings.FontSize, (float)TerminalInteraction.MinFontSize, (float)TerminalInteraction.MaxFontSize);
+        return TerminalTextMetrics.GetOrCreate(engine, Settings.FontFamily, size, TerminalLineHeight).CellMetrics;
+    }
+
+    void OnViewportSizeChanged(int columns, int rows)
+    {
+        if (CellMetricsNow() is { } metrics)
+        {
+            Tab.SetCellPixelSize((int)MathF.Round(metrics.CellWidth), (int)MathF.Round(metrics.CellHeight));
+        }
+        Tab.OnViewportSizeChanged(columns, rows);
+    }
+
+    // ---------------- File drop ----------------
+
+    void OnDragOver(DragEvent e)
+    {
+        if ((e.AllowedEffects & AwAUI.Platform.DragDropEffects.Copy) != 0)
+            e.Effect = AwAUI.Platform.DragDropEffects.Copy;
+    }
+
+    void OnDrop(DragEvent e)
+    {
+        var paths = e.Data.Files.Select(f => f.Path).ToList();
+        if (paths.Count == 0) return;
+        e.Effect = AwAUI.Platform.DragDropEffects.Copy;
+        Tab.PasteDroppedPaths(paths);
+        FocusTerminal();
+    }
+
+    // ---------------- Find ----------------
 
     void CloseSearch()
     {
@@ -122,5 +353,13 @@
         align-items: center;
         justify-content: center;
         background-color: rgba(0, 0, 0, 0.55);
+    }
+
+    /* The context menu wraps the view in its own trigger element; let it fill the host like the view does. */
+    .terminal-host ::deep > [data-slot="arc-context-menu-trigger"] {
+        display: flex;
+        flex: 1 1 0%;
+        min-width: 0;
+        min-height: 0;
     }
 </style>
